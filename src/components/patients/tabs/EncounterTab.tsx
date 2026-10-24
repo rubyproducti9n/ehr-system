@@ -3,7 +3,6 @@
 import { useState, useRef } from 'react'
 import { Plus, Stethoscope, Loader2, FileText, Lock } from 'lucide-react'
 import { useEncounters } from '@/hooks/useEncounters'
-import { useProviders } from '@/hooks/useProviders'
 import { useAppStore } from '@/store/useAppStore'
 import { hasPermission } from '@/lib/roles'
 import { createEncounter } from '@/lib/services/encounterService'
@@ -32,8 +31,19 @@ export function EncounterTab({ patientId, showTranscript = true }: EncounterTabP
   const showLiveTranscription = isFeatureVisible('live_transcription')
 
   const { encounters, loading: encLoading, error } = useEncounters(patientId)
-  const { providers, loading: providersLoading } = useProviders()
   const { toast } = useToast()
+
+  const currentProviderRawName =
+    currentUser?.displayName ||
+    (currentUser as any)?.fullName ||
+    currentUser?.email ||
+    'Doctor'
+
+  const currentProviderDisplayName = currentProviderRawName.toLowerCase().startsWith('dr')
+    ? currentProviderRawName
+    : `Dr. ${currentProviderRawName}`
+
+  const currentProviderUid = currentUser?.uid || ''
 
   // Role check: If cannot view clinical records, show Lock EmptyState
   if (!hasPermission(userRole, 'canViewClinicalRecords')) {
@@ -53,7 +63,6 @@ export function EncounterTab({ patientId, showTranscript = true }: EncounterTabP
   const [visitDate, setVisitDate] = useState(
     new Date().toISOString().split('T')[0]
   )
-  const [providerId, setProviderId] = useState('')
   const [summary, setSummary] = useState('')
   const [transcript, setTranscript] = useState('')
 
@@ -62,14 +71,12 @@ export function EncounterTab({ patientId, showTranscript = true }: EncounterTabP
 
   const [errors, setErrors] = useState<{
     visitDate?: string
-    providerId?: string
     summary?: string
   }>({})
   const [saving, setSaving] = useState(false)
 
   const resetNewForm = () => {
     setVisitDate(new Date().toISOString().split('T')[0])
-    setProviderId('')
     setSummary('')
     setTranscript('')
     setUserHasManuallyEdited(false)
@@ -80,7 +87,6 @@ export function EncounterTab({ patientId, showTranscript = true }: EncounterTabP
   const validate = () => {
     const newErrors: {
       visitDate?: string
-      providerId?: string
       summary?: string
     } = {}
 
@@ -93,10 +99,6 @@ export function EncounterTab({ patientId, showTranscript = true }: EncounterTabP
       if (selected > now) {
         newErrors.visitDate = 'Visit date cannot be in the future'
       }
-    }
-
-    if (!providerId) {
-      newErrors.providerId = 'Attending provider is required'
     }
 
     if (!summary.trim()) {
@@ -124,7 +126,9 @@ export function EncounterTab({ patientId, showTranscript = true }: EncounterTabP
       const newEnc = await createEncounter(hospitalId, patientId, {
         patientId,
         visitDate: isoVisitDate,
-        providerId,
+        providerId: currentProviderUid,
+        providerName: currentProviderRawName,
+        providerUid: currentProviderUid,
         summary: summary.trim(),
         transcript: transcript.trim(),
       })
@@ -161,7 +165,7 @@ export function EncounterTab({ patientId, showTranscript = true }: EncounterTabP
     }
   }
 
-  const isLoading = encLoading || providersLoading
+  const isLoading = encLoading
 
   return (
     <ErrorBoundary
@@ -261,34 +265,10 @@ export function EncounterTab({ patientId, showTranscript = true }: EncounterTabP
                 </div>
 
                 <div className='space-y-1.5'>
-                  <Label htmlFor='new-provider'>
-                    Provider <span className='text-destructive'>*</span>
-                  </Label>
-                  <select
-                    id='new-provider'
-                    value={providerId}
-                    onChange={(e) => setProviderId(e.target.value)}
-                    disabled={saving || providersLoading}
-                    className='flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50'
-                  >
-                    <option value=''>
-                      {providersLoading
-                        ? 'Loading providers...'
-                        : providers.length === 0
-                        ? 'No providers found'
-                        : 'Select a provider'}
-                    </option>
-                    {providers.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({p.specialty})
-                      </option>
-                    ))}
-                  </select>
-                  {errors.providerId && (
-                    <p className='text-xs text-destructive'>
-                      {errors.providerId}
-                    </p>
-                  )}
+                  <Label>Attending Provider</Label>
+                  <p className='text-sm text-muted-foreground font-medium pt-2'>
+                    Provider: {currentProviderDisplayName}
+                  </p>
                 </div>
               </div>
 

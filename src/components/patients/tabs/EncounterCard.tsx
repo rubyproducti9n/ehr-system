@@ -5,22 +5,22 @@ import {
   Edit,
   Trash2,
   ChevronDown,
-  ChevronUp,
   Loader2,
   Calendar,
-  FileText,
 } from 'lucide-react'
 import { Encounter } from '@/types'
 import { updateEncounter, deleteEncounter } from '@/lib/services/encounterService'
 import { writeActivityLog, buildPerformedBy } from '@/lib/services/activityLogService'
 import { useProviders } from '@/hooks/useProviders'
-import { formatDate } from '@/lib/utils'
+import { formatDate, cn } from '@/lib/utils'
 import { useToast } from '@/hooks/use-toast'
 import { useAppStore } from '@/store/useAppStore'
 import { TranscriptionPanel } from './TranscriptionPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Separator } from '@/components/ui/separator'
+import { parseVisitSummary } from '@/lib/parseSummary'
 
 interface EncounterCardProps {
   encounter: Encounter
@@ -39,6 +39,23 @@ function toDateInputValue(isoDate: string | null | undefined): string {
   }
 }
 
+function parseKeyValueLines(body: string): { key: string; value: string }[] {
+  return body
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .map((line) => {
+      const colonIndex = line.indexOf(':')
+      if (colonIndex === -1) {
+        return { key: line, value: '' }
+      }
+      return {
+        key: line.slice(0, colonIndex).trim(),
+        value: line.slice(colonIndex + 1).trim(),
+      }
+    })
+}
+
 export function EncounterCard({
   encounter,
   patientId,
@@ -49,6 +66,7 @@ export function EncounterCard({
   const isFeatureVisible = useAppStore((state) => state.isFeatureVisible)
   const showLiveTranscription = isFeatureVisible('live_transcription')
 
+  const [expanded, setExpanded] = useState(false)
   const [mode, setMode] = useState<'read' | 'edit'>('read')
   const [showTranscript, setShowTranscript] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState(false)
@@ -102,9 +120,15 @@ export function EncounterCard({
     return map
   }, [providers])
 
-  const doctorName = encounter.providerId
+  const doctorName = encounter.providerName
+    ? encounter.providerName
+    : encounter.providerId
     ? providerMap.get(encounter.providerId) || 'Doctor'
     : 'Doctor'
+
+  const formattedDoctorName = doctorName.toLowerCase().startsWith('dr')
+    ? doctorName
+    : `Dr. ${doctorName}`
 
   const handleCancelEdit = () => {
     if (isDirty) {
@@ -235,31 +259,50 @@ export function EncounterCard({
     }
   }
 
-  // ================= READ MODE =================
+  // ================= READ MODE (COLLAPSIBLE) =================
   if (mode === 'read') {
+    const summaryText = (encounter as any).visitSummary ?? encounter.summary ?? ''
+    const parsedSections = parseVisitSummary(summaryText)
+    const isFallbackOnly =
+      parsedSections.length === 1 && parsedSections[0].heading === 'Visit Notes'
+
     return (
-      <div className='rounded-lg border bg-card p-5 shadow-sm space-y-4 hover:border-slate-300 transition-colors'>
-        {/* Header row: Visit Date + Doctor + Actions */}
-        <div className='flex items-start justify-between gap-2'>
-          <div className='space-y-0.5 min-w-0'>
-            <div className='flex items-center gap-2 flex-wrap'>
-              <span className='text-sm font-semibold text-foreground'>
-                Visit: {formatDate(encounter.visitDate)}
-              </span>
-              <span className='text-muted-foreground'>·</span>
-              <span className='text-sm font-medium text-foreground'>
-                Dr. {doctorName}
-              </span>
-            </div>
-            <p className='text-xs text-muted-foreground'>
-              Updated: {formatDate(encounter.updatedAt)}
-            </p>
+      <div className='rounded-lg border bg-card shadow-sm hover:border-slate-300 dark:hover:border-slate-700 transition-colors overflow-hidden'>
+        {/* Collapsed Header Row (always visible, toggles expansion on click) */}
+        <div
+          role='button'
+          tabIndex={0}
+          onClick={() => setExpanded((prev) => !prev)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              setExpanded((prev) => !prev)
+            }
+          }}
+          className='flex items-center justify-between gap-4 p-4 cursor-pointer select-none hover:bg-muted/30 transition-colors'
+        >
+          {/* Left: Visit Date */}
+          <div className='flex items-center gap-2 min-w-0 flex-shrink-0'>
+            <Calendar className='h-4 w-4 text-muted-foreground flex-shrink-0' />
+            <span className='text-sm font-semibold text-foreground whitespace-nowrap'>
+              {formatDate(encounter.visitDate)}
+            </span>
           </div>
 
-          {/* Action buttons or Inline Delete confirmation */}
-          <div>
+          {/* Middle: Provider Name */}
+          <div className='flex-1 text-center min-w-0 px-2'>
+            <span className='text-sm font-medium text-foreground truncate block'>
+              {formattedDoctorName}
+            </span>
+          </div>
+
+          {/* Right: Actions + Chevron */}
+          <div className='flex items-center gap-1.5 flex-shrink-0'>
             {deleteConfirm ? (
-              <div className='flex items-center gap-2 bg-destructive/10 border border-destructive/20 px-2.5 py-1 rounded-md'>
+              <div
+                className='flex items-center gap-2 bg-destructive/10 border border-destructive/20 px-2.5 py-1 rounded-md'
+                onClick={(e) => e.stopPropagation()}
+              >
                 <span className='text-xs font-medium text-destructive'>
                   Confirm delete?
                 </span>
@@ -270,7 +313,11 @@ export function EncounterCard({
                   disabled={deleting}
                   className='h-6 px-2 text-xs'
                 >
-                  Yes
+                  {deleting ? (
+                    <Loader2 className='h-3 w-3 animate-spin' />
+                  ) : (
+                    'Yes'
+                  )}
                 </Button>
                 <Button
                   size='sm'
@@ -283,8 +330,12 @@ export function EncounterCard({
                 </Button>
               </div>
             ) : (
-              <div className='flex items-center gap-1'>
+              <div
+                className='flex items-center gap-1'
+                onClick={(e) => e.stopPropagation()}
+              >
                 <Button
+                  type='button'
                   variant='ghost'
                   size='icon'
                   onClick={() => setMode('edit')}
@@ -294,6 +345,7 @@ export function EncounterCard({
                   <Edit className='h-4 w-4' />
                 </Button>
                 <Button
+                  type='button'
                   variant='ghost'
                   size='icon'
                   onClick={() => setDeleteConfirm(true)}
@@ -304,52 +356,99 @@ export function EncounterCard({
                 </Button>
               </div>
             )}
+
+            <ChevronDown
+              className={cn(
+                'h-4 w-4 text-muted-foreground transition-transform duration-200 ml-1',
+                expanded && 'rotate-180'
+              )}
+            />
           </div>
         </div>
 
-        <div className='border-t pt-3 space-y-3'>
-          {/* Visit Summary */}
-          <div className='space-y-1'>
-            <h5 className='text-xs font-semibold tracking-widest text-muted-foreground uppercase'>
-              VISIT SUMMARY
-            </h5>
-            <p className='text-sm text-foreground/90 whitespace-pre-wrap leading-relaxed'>
-              {encounter.summary}
-            </p>
-          </div>
+        {/* Collapsible Content Area */}
+        <div
+          className={cn(
+            'transition-all duration-200 overflow-hidden',
+            expanded ? 'max-h-[500px] border-t overflow-y-auto' : 'max-h-0'
+          )}
+        >
+          <div className='px-4 pb-4 pt-2 space-y-3'>
+            {/* Parsed Summary Content */}
+            {!summaryText.trim() ? (
+              <p className='text-sm text-muted-foreground italic'>
+                No summary recorded.
+              </p>
+            ) : isFallbackOnly ? (
+              <p className='text-sm text-foreground leading-relaxed whitespace-pre-line'>
+                {parsedSections[0].body}
+              </p>
+            ) : (
+              <div>
+                {parsedSections.map((sec, idx) => (
+                  <div key={idx}>
+                    {idx > 0 && <Separator className='my-3' />}
+                    {sec.isKeyValue ? (
+                      <div>
+                        <h5 className='text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-1'>
+                          {sec.heading}
+                        </h5>
+                        <div className='grid grid-cols-2 gap-x-4 gap-y-1'>
+                          {parseKeyValueLines(sec.body).map((pair, pIdx) => (
+                            <div
+                              key={pIdx}
+                              className='flex items-baseline gap-1.5 min-w-0'
+                            >
+                              <span className='font-medium text-muted-foreground text-xs shrink-0'>
+                                {pair.key}:
+                              </span>
+                              <span className='text-sm text-foreground break-words'>
+                                {pair.value}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <div>
+                        <h5 className='text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-1'>
+                          {sec.heading}
+                        </h5>
+                        <p className='text-sm text-foreground leading-relaxed whitespace-pre-line'>
+                          {sec.body}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
 
-          {/* Transcript section (if present) */}
-          {encounter.transcript && encounter.transcript.trim().length > 0 && (
-            <div className='pt-2 border-t space-y-2'>
-              <div className='flex items-center justify-between'>
-                <h5 className='text-xs font-semibold tracking-widest text-muted-foreground uppercase'>
-                  TRANSCRIPT
-                </h5>
+            {/* Nested Transcript Disclosure */}
+            {encounter.transcript && encounter.transcript.trim().length > 0 && (
+              <div className='pt-2'>
+                <Separator className='mb-3' />
                 <Button
+                  type='button'
                   variant='ghost'
                   size='sm'
-                  onClick={() => setShowTranscript(!showTranscript)}
-                  className='h-6 px-2 text-xs text-primary gap-1'
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setShowTranscript((prev) => !prev)
+                  }}
+                  className='h-7 px-2 text-xs text-muted-foreground hover:text-foreground gap-1.5'
                 >
-                  {showTranscript ? (
-                    <>
-                      <ChevronUp className='h-3.5 w-3.5' /> Hide Transcript
-                    </>
-                  ) : (
-                    <>
-                      <ChevronDown className='h-3.5 w-3.5' /> Show Transcript
-                    </>
-                  )}
+                  <span>Transcript {showTranscript ? '▴' : '▾'}</span>
                 </Button>
-              </div>
 
-              {showTranscript && (
-                <div className='rounded-md bg-muted/40 p-3 font-mono text-xs text-foreground/90 whitespace-pre-wrap leading-relaxed border border-border/50'>
-                  {encounter.transcript}
-                </div>
-              )}
-            </div>
-          )}
+                {showTranscript && (
+                  <div className='mt-2 rounded-md bg-muted/40 p-3 font-mono text-xs text-foreground/90 whitespace-pre-wrap leading-relaxed border border-border/50'>
+                    {encounter.transcript}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     )

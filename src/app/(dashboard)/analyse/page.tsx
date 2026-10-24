@@ -411,7 +411,9 @@ function AnalyseContent() {
       await createEncounter(hospitalId, selectedPatientId, {
         patientId: selectedPatientId,
         visitDate: now,
-        providerId: '',
+        providerId: currentUser?.uid || '',
+        providerName: currentUser?.displayName || currentUser?.email || 'Cloud AI Service',
+        providerUid: currentUser?.uid || 'ai-service',
         summary: `Clinical document analysed by Cloud AI service`,
         transcript: '',
       })

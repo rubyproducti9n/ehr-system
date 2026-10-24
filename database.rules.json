@@ -173,19 +173,22 @@
       ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'dev'",
       ".write": "auth != null",
       "$hospitalId": {
-        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitalId').val() === $hospitalId || root.child('users').child(auth.uid).child('role').val() === 'dev')",
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists() || root.child('users').child(auth.uid).child('role').val() === 'dev')",
         ".write": "auth != null",
+        "profile": {
+          ".write": "auth != null && (!data.exists() || (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin'))"
+        },
         "staff": {
           "$staffUserId": {
-            ".read": "auth != null && (auth.uid === $staffUserId || root.child('users').child(auth.uid).child('hospitalId').val() === $hospitalId)",
-            ".write": "auth != null && (auth.uid === $staffUserId && !data.exists() || root.child('users').child(auth.uid).child('hospitalId').val() === $hospitalId && (root.child('users').child(auth.uid).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev'))",
+            ".read": "auth != null && (auth.uid === $staffUserId || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists())",
+            ".write": "auth != null && (auth.uid === $staffUserId && !data.exists() || (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists() && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'dev')))",
             "$other": { ".validate": "true" }
           }
         },
         "activityLog": {
-          ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('role').val() === 'dev') && root.child('users').child(auth.uid).child('hospitalId').val() === $hospitalId",
+          ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'dev')",
           "$logId": {
-            ".write": "auth != null && root.child('users').child(auth.uid).child('hospitalId').val() === $hospitalId",
+            ".write": "auth != null && root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists()",
             ".validate": "newData.hasChildren(['timestamp', 'action', 'performedBy', 'entity', 'summary'])"
           }
         }
@@ -193,8 +196,20 @@
     },
 
     "users": {
-      ".read": "auth != null",
-      ".write": "auth != null"
+      "$userId": {
+        ".read": "auth != null && auth.uid === $userId",
+        ".write": "auth != null && auth.uid === $userId",
+        "hospitals": {
+          "$hospitalId": {
+            ".validate": "newData.hasChildren(['role', 'joinedAt'])",
+            "role": {
+              ".validate": "newData.val() === 'super_admin' || newData.val() === 'admin' || newData.val() === 'doctor' || newData.val() === 'receptionist' || newData.val() === 'dev'"
+            },
+            "$other": { ".validate": "true" }
+          }
+        },
+        "$other": { ".validate": "true" }
+      }
     },
 
     "hospitalCodes": {
@@ -212,6 +227,17 @@
       ".read": "auth != null",
       ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'dev'",
       "$other": { ".validate": "true" }
+    },
+
+    "providerEmails": {
+      ".read": "auth != null",
+      "$encodedEmail": {
+        ".write": "auth != null",
+        ".validate": "newData.hasChildren(['hospitalId', 'providerName', 'addedAt'])",
+        "hospitalId": { ".validate": "newData.isString() && newData.val().length > 0" },
+        "providerName": { ".validate": "newData.isString()" },
+        "addedAt": { ".validate": "newData.isString()" }
+      }
     },
 
     "$other": {

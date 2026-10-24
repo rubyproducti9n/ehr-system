@@ -348,7 +348,9 @@ export function DocumentAnalysisSheet({
         await createEncounter(hospitalId, patientId, {
           patientId,
           visitDate,
-          providerId: '',
+          providerId: currentUser?.uid || '',
+          providerName: currentUser?.displayName || currentUser?.email || 'Attending Physician',
+          providerUid: currentUser?.uid || '',
           summary: `OPD Visit. Diagnosis: ${diagVal}. Facility: ${facVal}`,
           transcript: '',
         })

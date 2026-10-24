@@ -94,16 +94,7 @@ export interface Document {
   uploadedBy: string
 }
 
-export interface Encounter {
-  id: string
-  patientId: string
-  visitDate: string
-  providerId: string
-  summary: string
-  transcript: string      // free text, populated by AI in Phase 2
-  createdAt: string
-  updatedAt: string
-}
+export * from './encounter'
 
 export interface AppUser {
   uid: string
