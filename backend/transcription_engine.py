@@ -19,11 +19,81 @@ _pipeline = None
 _model_load_time = None
 
 
+class MedSTTPipelineWrapper:
+    """Wrapper that abstracts omi_stt cpp C-API or MedSTTPipeline."""
+
+    def __init__(self, model_file: Path, threads: int = 4):
+        from omi_stt.cpp_runtime import _ParakeetCAPI, _find_parakeet_lib, _render_unknown_tokens
+        self._find_parakeet_lib = _find_parakeet_lib
+        self._render_unknown_tokens = _render_unknown_tokens
+        lib_path = _find_parakeet_lib(auto_install=True, backend="cpu")
+        log.info(f"Using parakeet runtime library at: {lib_path}")
+        self._capi = _ParakeetCAPI(
+            lib_path=lib_path,
+            model_path=model_file,
+            decoder="tdt",
+            backend="cpu",
+            threads=threads,
+        )
+
+    def transcribe(self, wav_or_samples) -> dict:
+        if isinstance(wav_or_samples, (io.BytesIO, bytes)):
+            if isinstance(wav_or_samples, bytes):
+                data = io.BytesIO(wav_or_samples)
+            else:
+                data = wav_or_samples
+            data.seek(0)
+            with wave.open(data, "rb") as wf:
+                raw_pcm = wf.readframes(wf.getnframes())
+            samples = np.frombuffer(raw_pcm, dtype=np.int16).astype(np.float32) / 32768.0
+        elif isinstance(wav_or_samples, np.ndarray):
+            samples = wav_or_samples
+        else:
+            raise ValueError(f"Unsupported audio input type: {type(wav_or_samples)}")
+
+        if len(samples) == 0:
+            return {"text": "", "confidence": 0.0}
+
+        try:
+            raw_text = self._capi.transcribe_pcm(samples)
+            clean_text = self._render_unknown_tokens(raw_text).strip()
+            return {"text": clean_text, "confidence": 1.0}
+        except Exception as e:
+            err_msg = str(e)
+            if "empty transcript" in err_msg.lower():
+                return {"text": "", "confidence": 0.0}
+            log.warning(f"CAPI transcription warning: {e}")
+            return {"text": "", "confidence": 0.0}
+
+
 def get_model_path() -> Path:
     path = Path(OMI_MED_STT_MODEL_PATH)
     if not path.is_absolute():
         path = PROJECT_ROOT / path.relative_to(".")
     return path
+
+
+def resolve_model_file(model_dir_or_file: Path) -> Path:
+    """Find the GGUF model file within directory or return path directly."""
+    if model_dir_or_file.is_file():
+        return model_dir_or_file
+
+    candidates = [
+        model_dir_or_file / "omi-med-stt-v1-q8_0.gguf",
+        model_dir_or_file / "omi-healthomi-med-stt-v1" / "omi-med-stt-v1-q8_0.gguf",
+    ]
+    for c in candidates:
+        if c.is_file():
+            return c
+
+    # Search recursively for any .gguf file
+    gguf_files = list(model_dir_or_file.glob("**/*.gguf"))
+    if gguf_files:
+        return gguf_files[0]
+
+    # If still not found, check HF cache or resolve via omi_stt
+    from omi_stt.cpp_runtime import DEFAULT_GGUF_FILE, DEFAULT_GGUF_REPO, DEFAULT_GGUF_REVISION, _download_or_resolve_gguf
+    return _download_or_resolve_gguf(DEFAULT_GGUF_REPO, DEFAULT_GGUF_FILE, DEFAULT_GGUF_REVISION, False)
 
 
 def load_model():
@@ -47,11 +117,9 @@ def load_model():
     start = time.time()
 
     try:
-        from omi_med_stt import MedSTTPipeline
-        _pipeline = MedSTTPipeline(
-            model_path=str(model_path),
-            runtime="cpp",        # Windows CPU — uses GGUF backend
-        )
+        model_file = resolve_model_file(model_path)
+        log.info(f"Resolved STT model file: {model_file}")
+        _pipeline = MedSTTPipelineWrapper(model_file=model_file)
         _model_load_time = time.time() - start
         log.info(f"omi-med-stt loaded in {_model_load_time:.1f}s — transcription ready")
     except ImportError as e:

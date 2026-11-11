@@ -48,6 +48,7 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { BillingStatusCard } from '@/components/billing/BillingStatusCard'
 import {
   Dialog,
   DialogContent,
@@ -94,12 +95,12 @@ interface HospitalProfileData {
 }
 
 const AVAILABLE_AI_MODELS = [
-  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', tag: 'Fast & Recommended', desc: 'Ultra-fast multimodal model optimized for medical documents' },
-  { id: 'gemini-3.7-flash', label: 'Gemini 3.7 Flash', tag: 'Hybrid Reasoning', desc: 'Advanced reasoning and high-fidelity prescription recognition' },
-  { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', tag: 'Balanced', desc: 'Stable multimodal extraction for medical forms and lab results' },
-  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite', tag: 'Lightweight', desc: 'High-throughput lightweight model for fast document scans' },
-  { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash Lite', tag: 'Fast Vision', desc: 'Optimized fast vision extraction for clear prescriptions' },
-  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', tag: 'High Capacity', desc: 'Standard production vision model with wide context support' },
+  { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', tag: 'Fast & Recommended', desc: 'Ultra-fast multimodal model optimized for medical documents', disabled: false },
+  { id: 'gemini-3.7-flash', label: 'Gemini 3.7 Flash', tag: 'Hybrid Reasoning', desc: 'Advanced reasoning and high-fidelity prescription recognition', disabled: false },
+  { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash', tag: 'Balanced', desc: 'Stable multimodal extraction for medical forms and lab results', disabled: false },
+  { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite', tag: 'Lightweight', desc: 'High-throughput lightweight model for fast document scans', disabled: false },
+  { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash Lite', tag: 'Fast Vision', desc: 'Optimized fast vision extraction for clear prescriptions', disabled: false },
+  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', tag: 'Deprecated', desc: 'Legacy vision model with wide context support (deprecated)', disabled: true },
 ]
 
 export default function SettingsPage() {
@@ -109,6 +110,7 @@ export default function SettingsPage() {
   const hospitalName = useAppStore((state) => state.hospitalName)
   const hospitalCode = useAppStore((state) => state.hospitalCode)
   const setHospitalName = useAppStore((state) => state.setHospitalName)
+  const setUserRole = useAppStore((state) => state.setUserRole)
   const appSettings = useAppStore((state) => state.appSettings)
   const isFeatureVisible = useAppStore((state) => state.isFeatureVisible)
   const isFeatureEnabled = useAppStore((state) => state.isFeatureEnabled)
@@ -158,6 +160,22 @@ export default function SettingsPage() {
   const [savingProfile, setSavingProfile] = useState(false)
 
   const currentMode = appSettings?.extractionMode ?? null
+
+  const refreshRole = async () => {
+    if (!currentUser?.uid) return
+    try {
+      const snap = await get(ref(db, `users/${currentUser.uid}`))
+      if (snap.exists()) {
+        const val = snap.val()
+        const activeHid = val.activeHospitalId || val.hospitalId
+        const newRole = (activeHid && val.hospitals?.[activeHid]?.role) || val.role || 'doctor'
+        setUserRole(newRole)
+        toast({ title: 'Role refreshed', description: `Current role: ${newRole}` })
+      }
+    } catch (err: any) {
+      toast({ title: 'Error', description: err?.message, variant: 'destructive' })
+    }
+  }
 
   const handleModelChange = async (modelId: string) => {
     if (!hospitalId) return
@@ -952,7 +970,7 @@ export default function SettingsPage() {
                             : isLocalOffline
                             ? 'Local AI background service is not running on this device.'
                             : !isHardwareSupported
-                            ? `Device does not meet minimum specs (Ryzen 7 / i7+, 16GB RAM, 8GB VRAM). Detected: ${localHardwareSummary || 'Insufficient resources'}.`
+                            ? `Device does not meet minimum specs (16GB RAM, 6GB VRAM). Detected: ${localHardwareSummary || 'Insufficient resources'}.`
                             : 'Hardware is capable, but local AI model file (.gguf) is missing from disk.'}
                         </p>
                       </div>
@@ -966,7 +984,7 @@ export default function SettingsPage() {
                             {isLocalOffline
                               ? 'Local Engine Offline'
                               : !isHardwareSupported
-                              ? 'Requires Ryzen 7+, 16GB RAM, 8GB VRAM'
+                              ? 'Requires 16GB RAM, 6GB VRAM'
                               : 'Model Weights Missing'}
                           </Badge>
                         )}
@@ -1195,29 +1213,40 @@ export default function SettingsPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {AVAILABLE_AI_MODELS.map((m) => {
                     const isSelected = (appSettings?.aiModel || 'gemini-3.8-flash') === m.id
+                    const isDisabled = Boolean(m.disabled)
                     return (
                       <div
                         key={m.id}
                         onClick={() => {
-                          if (!isSelected && !savingModel) {
+                          if (!isDisabled && !isSelected && !savingModel) {
                             handleModelChange(m.id)
                           }
                         }}
                         className={cn(
-                          'relative flex flex-col justify-between rounded-lg border p-3 text-left transition-all cursor-pointer',
-                          isSelected
-                            ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
-                            : 'border-border bg-background hover:border-primary/40 hover:bg-muted/20'
+                          'relative flex flex-col justify-between rounded-lg border p-3 text-left transition-all',
+                          isDisabled
+                            ? 'opacity-50 cursor-not-allowed bg-muted/30 border-border/60 select-none'
+                            : isSelected
+                            ? 'border-primary bg-primary/5 ring-1 ring-primary/30 cursor-pointer'
+                            : 'border-border bg-background hover:border-primary/40 hover:bg-muted/20 cursor-pointer'
                         )}
                       >
                         <div className="flex items-center justify-between">
-                          <span className="font-semibold text-xs text-foreground">
+                          <span className={cn('font-semibold text-xs', isDisabled ? 'text-muted-foreground' : 'text-foreground')}>
                             {m.label}
                           </span>
                           {isSelected ? (
                             <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
                           ) : (
-                            <Badge variant="outline" className="text-[10px] text-muted-foreground font-normal">
+                            <Badge
+                              variant="outline"
+                              className={cn(
+                                'text-[10px] font-normal',
+                                isDisabled
+                                  ? 'text-rose-600 border-rose-300 bg-rose-50 dark:bg-rose-950/40 dark:text-rose-400 dark:border-rose-800'
+                                  : 'text-muted-foreground'
+                              )}
+                            >
                               {m.tag}
                             </Badge>
                           )}
@@ -1539,6 +1568,21 @@ export default function SettingsPage() {
               </p>
             </CardContent>
           </Card>
+
+          {/* Section 5: Subscription & Billing Details */}
+          {((userRole as string) === 'superAdmin' || (userRole as string) === 'super_admin') && (
+            <>
+              <div className="border-t my-6" />
+              <BillingStatusCard />
+            </>
+          )}
+
+          {/* Dev: Refresh Role button for testing */}
+          <div className="pt-2 flex justify-end">
+            <Button variant="outline" size="sm" onClick={refreshRole} className="text-xs text-muted-foreground hover:text-foreground">
+              Dev: Refresh Role
+            </Button>
+          </div>
         </div>
       )}
 

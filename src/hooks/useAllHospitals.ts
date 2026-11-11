@@ -1,81 +1,48 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { ref, onValue, Unsubscribe } from 'firebase/database'
+import { ref, get } from 'firebase/database'
 import { db } from '@/lib/firebase'
-import { useAppStore } from '@/store/useAppStore'
 
 export interface HospitalSummary {
-  hospitalId: string
+  id: string
+  hospitalId: string // Aliased for backwards compatibility
   name: string
-  hospitalCode: string
-  address: string
-  phone: string
-  createdAt: string
-  staffCount: number
-  patientCount: number
+  city?: string
+  state?: string
+  adminEmail?: string
+  createdAt?: string
+  status?: string
+  hospitalCode?: string
+  address?: string
+  phone?: string
+  staffCount?: number
+  patientCount?: number
   appointmentTodayCount?: number
 }
 
-export function useAllHospitals(): {
-  hospitals: HospitalSummary[]
-  totalHospitals: number
-  totalPatients: number
-  totalStaff: number
-  totalAppointmentsToday: number
-  loading: boolean
-} {
-  const userRole = useAppStore((state) => state.userRole)
+export function useAllHospitals() {
   const [hospitals, setHospitals] = useState<HospitalSummary[]>([])
-  const [totalHospitals, setTotalHospitals] = useState(0)
-  const [totalPatients, setTotalPatients] = useState(0)
-  const [totalStaff, setTotalStaff] = useState(0)
-  const [totalAppointmentsToday, setTotalAppointmentsToday] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (userRole !== 'dev') {
-      setHospitals([])
-      setTotalHospitals(0)
-      setTotalPatients(0)
-      setTotalStaff(0)
-      setTotalAppointmentsToday(0)
-      setLoading(false)
-      return
-    }
-
-    const hospitalsRef = ref(db, 'hospitals')
-    const unsubscribe: Unsubscribe = onValue(
-      hospitalsRef,
-      (snapshot) => {
-        if (!snapshot.exists()) {
+    get(ref(db, 'hospitals'))
+      .then((snap) => {
+        if (!snap.exists()) {
           setHospitals([])
-          setTotalHospitals(0)
-          setTotalPatients(0)
-          setTotalStaff(0)
-          setTotalAppointmentsToday(0)
-          setLoading(false)
           return
         }
-
-        const data = snapshot.val() as Record<string, Record<string, unknown>>
-        const summaries: HospitalSummary[] = []
-        let patientSum = 0
-        let staffSum = 0
-        let apptTodaySum = 0
-
+        const list: HospitalSummary[] = []
         const todayStr = new Date().toISOString().split('T')[0]
 
-        Object.entries(data).forEach(([hId, hData]) => {
-          const profile = (hData?.profile as Record<string, unknown>) || {}
-          const staffObj = (hData?.staff as Record<string, unknown>) || {}
-          const patientsObj = (hData?.patients as Record<string, unknown>) || {}
-          const apptsObj = (hData?.appointments as Record<string, unknown>) || {}
+        snap.forEach((child) => {
+          const val = child.val() || {}
+          const profile = val.profile || {}
+          const staffObj = val.staff || {}
+          const patientsObj = val.patients || {}
+          const apptsObj = val.appointments || {}
 
-          const staffCount = Object.keys(staffObj).length
-          const patientCount = Object.keys(patientsObj).length
-
-          // Count appointments scheduled for today
           let apptToday = 0
           Object.values(apptsObj).forEach((appt) => {
             const scheduledDate = (appt as { scheduledDate?: string })?.scheduledDate
@@ -84,45 +51,42 @@ export function useAllHospitals(): {
             }
           })
 
-          patientSum += patientCount
-          staffSum += staffCount
-          apptTodaySum += apptToday
-
-          summaries.push({
-            hospitalId: hId,
-            name: (profile.name as string) || 'Unnamed Hospital',
-            hospitalCode: (profile.hospitalCode as string) || '—',
-            address: (profile.address as string) || '—',
-            phone: (profile.phone as string) || '—',
-            createdAt: (profile.createdAt as string) || '',
-            staffCount,
-            patientCount,
+          const key = child.key!
+          list.push({
+            id: key,
+            hospitalId: key,
+            name: profile.name ?? val.name ?? key,
+            city: profile.city ?? val.city ?? '',
+            state: profile.state ?? val.state ?? '',
+            adminEmail: profile.adminEmail ?? val.adminEmail ?? '',
+            createdAt: profile.createdAt ?? val.createdAt ?? '',
+            status: profile.status ?? val.status ?? 'active',
+            hospitalCode: profile.hospitalCode ?? val.hospitalCode ?? '—',
+            address: profile.address ?? val.address ?? '—',
+            phone: profile.phone ?? val.phone ?? '—',
+            staffCount: Object.keys(staffObj).length,
+            patientCount: Object.keys(patientsObj).length,
             appointmentTodayCount: apptToday,
           })
         })
 
-        // Sort descending by registration date
-        summaries.sort((a, b) => {
-          const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0
-          const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0
-          return timeB - timeA
-        })
+        // Sort alphabetically by name
+        list.sort((a, b) => a.name.localeCompare(b.name))
+        setHospitals(list)
+      })
+      .catch((err) => {
+        console.error('Failed to fetch hospitals in useAllHospitals:', err.message)
+        setError(`Permission denied — confirm your account has role: "dev" in Firebase`)
+        setHospitals([])
+      })
+      .finally(() => setLoading(false))
+  }, [])
 
-        setHospitals(summaries)
-        setTotalHospitals(summaries.length)
-        setTotalPatients(patientSum)
-        setTotalStaff(staffSum)
-        setTotalAppointmentsToday(apptTodaySum)
-        setLoading(false)
-      },
-      (err) => {
-        console.error('Error fetching all hospitals in dev console:', err)
-        setLoading(false)
-      }
-    )
-
-    return () => unsubscribe()
-  }, [userRole])
+  // Aggregate stats computed for components that consume them
+  const totalHospitals = hospitals.length
+  const totalPatients = hospitals.reduce((sum, h) => sum + (h.patientCount || 0), 0)
+  const totalStaff = hospitals.reduce((sum, h) => sum + (h.staffCount || 0), 0)
+  const totalAppointmentsToday = hospitals.reduce((sum, h) => sum + (h.appointmentTodayCount || 0), 0)
 
   return {
     hospitals,
@@ -131,5 +95,8 @@ export function useAllHospitals(): {
     totalStaff,
     totalAppointmentsToday,
     loading,
+    error,
   }
 }
+
+export default useAllHospitals

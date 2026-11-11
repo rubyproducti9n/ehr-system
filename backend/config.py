@@ -32,7 +32,101 @@ MODEL_PATHS = {
     "fallback": _resolve_candidate_path(FALLBACK_CANDIDATES),
 }
 
+def discover_all_models() -> dict[str, dict]:
+    """
+    Dynamically scans the model directory for:
+    1. GGUF format models (.gguf)
+    2. HuggingFace Safetensors models (.safetensors directory or files)
+    """
+    import json
+    models = {}
+    models_dir = PROJECT_ROOT / "model"
+
+    # Registered GGUF models
+    primary_p = MODEL_PATHS["primary"]
+    if primary_p.exists():
+        models["primary"] = {
+            "id": "primary",
+            "name": "Qwen 2.5 3B Instruct (Q4_K_M)",
+            "format": "gguf",
+            "family": "qwen",
+            "path": str(primary_p),
+            "filename": primary_p.name,
+            "size_mb": round(primary_p.stat().st_size / (1024 * 1024), 1),
+            "context_window": INFERENCE_CONFIG["n_ctx"],
+            "recommended": True,
+            "description": "Primary clinical extraction model (GGUF). Fast GPU/CPU inference with llama.cpp.",
+        }
+
+    fallback_p = MODEL_PATHS["fallback"]
+    if fallback_p.exists():
+        models["fallback"] = {
+            "id": "fallback",
+            "name": "Llama 3.2 3B Instruct (Q4_K_M)",
+            "format": "gguf",
+            "family": "llama",
+            "path": str(fallback_p),
+            "filename": fallback_p.name,
+            "size_mb": round(fallback_p.stat().st_size / (1024 * 1024), 1),
+            "context_window": INFERENCE_CONFIG["n_ctx"],
+            "recommended": False,
+            "description": "Secondary instruction-tuned fallback model (GGUF). High linguistic robustness.",
+        }
+
+    # Discover additional GGUF files in model/
+    if models_dir.exists():
+        for gguf_file in models_dir.glob("**/*.gguf"):
+            # skip already registered primary & fallback
+            if gguf_file == primary_p or gguf_file == fallback_p:
+                continue
+            m_id = gguf_file.stem.lower().replace(" ", "-")
+            models[m_id] = {
+                "id": m_id,
+                "name": f"{gguf_file.stem} (GGUF)",
+                "format": "gguf",
+                "family": "gguf",
+                "path": str(gguf_file),
+                "filename": gguf_file.name,
+                "size_mb": round(gguf_file.stat().st_size / (1024 * 1024), 1),
+                "context_window": INFERENCE_CONFIG["n_ctx"],
+                "recommended": False,
+                "description": f"Detected GGUF model: {gguf_file.name}",
+            }
+
+        # Discover HuggingFace / Safetensors models (directories containing .safetensors)
+        for item in models_dir.iterdir():
+            if item.is_dir():
+                safetensors = list(item.glob("*.safetensors"))
+                config_file = item / "config.json"
+                if safetensors and config_file.exists():
+                    try:
+                        cfg = json.loads(config_file.read_text(encoding="utf-8"))
+                        arch = (cfg.get("architectures") or ["Model"])[0]
+                        model_type = cfg.get("model_type", item.name)
+                        total_bytes = sum(f.stat().st_size for f in safetensors)
+                        is_causal = any(k in arch.lower() for k in ["causal", "conditional", "generation", "lm"])
+                        m_id = item.name.lower()
+
+                        models[m_id] = {
+                            "id": m_id,
+                            "name": f"{item.name} ({arch})",
+                            "format": "safetensors",
+                            "family": model_type,
+                            "path": str(item),
+                            "filename": f"{len(safetensors)} safetensor shard(s)",
+                            "size_mb": round(total_bytes / (1024 * 1024), 1),
+                            "context_window": cfg.get("max_position_embeddings") or 4096,
+                            "recommended": False,
+                            "description": f"HuggingFace Safetensors model ({arch}). Loaded via PyTorch / Transformers.",
+                            "is_causal_lm": is_causal,
+                        }
+                    except Exception:
+                        pass
+
+    return models
+
 ACTIVE_MODEL_KEY = os.getenv("ACTIVE_MODEL", "primary")
+PIPELINE_MODE = os.getenv("PIPELINE_MODE", "modular")  # "all_in_one" (rely on big model for everything) | "modular" (specialized chunks)
 
 INFERENCE_CONFIG = {
     "n_gpu_layers": int(os.getenv("N_GPU_LAYERS", -1)),
@@ -64,7 +158,10 @@ else:
 
 
 def get_active_model_path() -> Path:
-    path = MODEL_PATHS[ACTIVE_MODEL_KEY]
+    all_models = discover_all_models()
+    if ACTIVE_MODEL_KEY in all_models:
+        return Path(all_models[ACTIVE_MODEL_KEY]["path"])
+    path = MODEL_PATHS.get(ACTIVE_MODEL_KEY, MODEL_PATHS["primary"])
     if not path.exists():
         raise FileNotFoundError(
             f"Model file not found: {path}\n"
@@ -75,13 +172,25 @@ def get_active_model_path() -> Path:
 
 def get_model_info() -> dict:
     """Returns model metadata for the health check endpoint."""
-    primary_exists = MODEL_PATHS["primary"].exists()
-    fallback_exists = MODEL_PATHS["fallback"].exists()
+    all_models = discover_all_models()
+    primary_path = MODEL_PATHS.get("primary", Path())
+    fallback_path = MODEL_PATHS.get("fallback", Path())
+    primary_exists = primary_path.exists()
+    fallback_exists = fallback_path.exists()
+    primary_size_mb = round(primary_path.stat().st_size / (1024 * 1024), 1) if primary_exists else 0
+    fallback_size_mb = round(fallback_path.stat().st_size / (1024 * 1024), 1) if fallback_exists else 0
+    
+    active_path_str = str(MODEL_PATHS.get(ACTIVE_MODEL_KEY, ""))
+    if ACTIVE_MODEL_KEY in all_models:
+        active_path_str = all_models[ACTIVE_MODEL_KEY]["path"]
+
     return {
         "active_model": ACTIVE_MODEL_KEY,
-        "active_model_path": str(MODEL_PATHS[ACTIVE_MODEL_KEY]),
+        "active_model_path": active_path_str,
         "primary_model_available": primary_exists,
         "fallback_model_available": fallback_exists,
+        "primary_size_mb": primary_size_mb,
+        "fallback_size_mb": fallback_size_mb,
         "n_gpu_layers": INFERENCE_CONFIG["n_gpu_layers"],
         "n_ctx": INFERENCE_CONFIG["n_ctx"],
         "n_threads": INFERENCE_CONFIG["n_threads"],

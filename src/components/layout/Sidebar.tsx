@@ -19,6 +19,7 @@ import {
   Users2,
   ScanSearch,
   TerminalSquare,
+  Terminal,
   ClipboardList,
 } from "lucide-react"
 import { useAppStore } from "@/store/useAppStore"
@@ -343,6 +344,24 @@ export function Sidebar({ mobileOpen = false, onMobileOpenChange }: SidebarProps
                       </Tooltip>
                     </div>
                   )}
+                  <div className="flex justify-center mt-1">
+                    <Tooltip content="Developer Console" side="right">
+                      <Link
+                        href="/console"
+                        onClick={() => {
+                          if (onMobileOpenChange) onMobileOpenChange(false)
+                        }}
+                        className={cn(
+                          "flex h-10 w-10 items-center justify-center rounded-md text-sm font-medium transition-colors mx-auto cursor-pointer",
+                          "text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40",
+                          pathname.startsWith("/console") &&
+                            "bg-indigo-100 dark:bg-indigo-900/40"
+                        )}
+                      >
+                        <TerminalSquare className="h-4 w-4 shrink-0" />
+                      </Link>
+                    </Tooltip>
+                  </div>
                 </>
               ) : (
                 <>
@@ -395,7 +414,65 @@ export function Sidebar({ mobileOpen = false, onMobileOpenChange }: SidebarProps
                       <span>Gemini Extract</span>
                     </Link>
                   )}
+                  <Link
+                    href="/console"
+                    onClick={() => {
+                      if (onMobileOpenChange) onMobileOpenChange(false)
+                    }}
+                    className={cn(
+                      "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors cursor-pointer",
+                      "text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40",
+                      pathname.startsWith("/console") &&
+                        "bg-indigo-100 dark:bg-indigo-900/40"
+                    )}
+                  >
+                    <TerminalSquare className="h-4 w-4 shrink-0" />
+                    <span>Developer Console</span>
+                  </Link>
                 </>
+              )}
+            </>
+          )}
+
+          {/* Dev Console: only visible to developer */}
+          {((userRole as string) === 'developer' || (userRole as string) === 'dev' || isDeveloper(currentUser?.email, userRole)) && (
+            <>
+              <Separator className="my-2" />
+              {collapsed ? (
+                <div className="flex justify-center">
+                  <Tooltip content="Dev Console" side="right">
+                    <Link
+                      href="/dev-console"
+                      onClick={() => {
+                        if (onMobileOpenChange) onMobileOpenChange(false)
+                      }}
+                      className={cn(
+                        "flex h-10 w-10 items-center justify-center rounded-md text-sm font-medium transition-colors mx-auto cursor-pointer",
+                        "text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40",
+                        pathname === "/dev-console" &&
+                          "bg-emerald-100 dark:bg-emerald-900/40"
+                      )}
+                    >
+                      <Terminal className="h-4 w-4 shrink-0" />
+                    </Link>
+                  </Tooltip>
+                </div>
+              ) : (
+                <Link
+                  href="/dev-console"
+                  onClick={() => {
+                    if (onMobileOpenChange) onMobileOpenChange(false)
+                  }}
+                  className={cn(
+                    "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors cursor-pointer",
+                    "text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40",
+                    pathname === "/dev-console" &&
+                      "bg-emerald-100 dark:bg-emerald-900/40"
+                  )}
+                >
+                  <Terminal className="h-4 w-4 shrink-0" />
+                  <span>Dev Console</span>
+                </Link>
               )}
             </>
           )}

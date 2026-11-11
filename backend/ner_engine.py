@@ -134,16 +134,50 @@ def load_ner_model():
     return _model, _tokenizer
 
 
+def run_pattern_ner(text: str) -> List[Dict[str, Any]]:
+    """Runs rule-based regex clinical entity extraction."""
+    if not text or not text.strip():
+        return []
+    entities = []
+    for pattern, ent_type in COMMON_CLINICAL_PATTERNS:
+        for match in re.finditer(pattern, text, flags=re.IGNORECASE):
+            entities.append({
+                "type": ent_type,
+                "text": text[match.start():match.end()],
+                "start": match.start(),
+                "end": match.end(),
+                "confidence": 0.95,
+            })
+    # Deduplicate overlapping entities — keep highest confidence
+    deduped = []
+    for entity in entities:
+        overlap = False
+        for existing in deduped:
+            if not (entity["end"] <= existing["start"] or entity["start"] >= existing["end"]):
+                overlap = True
+                if entity["confidence"] > existing["confidence"]:
+                    deduped.remove(existing)
+                    deduped.append(entity)
+                break
+        if not overlap:
+            deduped.append(entity)
+    return sorted(deduped, key=lambda x: x["start"])
+
+
 def run_ner(text: str) -> List[Dict[str, Any]]:
     """
     Run NER on input text.
+    Attempts GatorTron ONNX model if installed, and falls back gracefully to pattern-based clinical extraction.
     Returns list of entities with type, text, start, end, confidence.
-    Entities below NER_MIN_CONFIDENCE are filtered out.
     """
     if not text or not text.strip():
         return []
 
-    model, tokenizer = load_ner_model()
+    try:
+        model, tokenizer = load_ner_model()
+    except Exception as e:
+        log.warning(f"GatorTron model not available ({e}) — falling back to pattern-based NER")
+        return run_pattern_ner(text)
 
     # Truncate to 512 tokens max (BERT limit)
     inputs = tokenizer(

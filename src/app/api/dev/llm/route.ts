@@ -52,8 +52,8 @@ export async function POST(req: NextRequest) {
         text: body.text,
         document_type: body.document_type ?? 'auto',
       }),
-      // 180 second timeout — GTX 1650 may be slow on long documents
-      signal: AbortSignal.timeout(180_000),
+      // 300 second (5 min) timeout — accommodates larger models (e.g. 4B-8B safetensors or dense GGUF) and long clinical documents
+      signal: AbortSignal.timeout(300_000),
     })
 
     const data = await res.json()
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
     const message = err instanceof Error ? err.message : 'Unknown error'
     if (message.includes('abort') || message.includes('timeout')) {
       return NextResponse.json(
-        { error: 'Inference timed out — document may be too long' },
+        { error: 'Inference timed out — document may be too long or model is taking longer to generate' },
         { status: 504 }
       )
     }

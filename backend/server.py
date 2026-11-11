@@ -19,6 +19,9 @@ from pathlib import Path
 from contextlib import asynccontextmanager
 from typing import Any, List
 
+# Fix for PaddleOCR with protobuf >= 4 / 6
+os.environ["PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION"] = "python"
+
 # ---------------------------------------------------------------------------
 # Windows DLL directory bootstrap for llama_cpp + CUDA runtime
 # ---------------------------------------------------------------------------
@@ -92,29 +95,133 @@ def handle_sigterm(signum, frame):
 signal.signal(signal.SIGTERM, handle_sigterm)
 
 # ---------------------------------------------------------------------------
-# Global model instance — loaded lazily on first extraction request
+# Global model instance & dynamic runtime model loader (GGUF & Safetensors)
 # ---------------------------------------------------------------------------
-llm: Llama | None = None
+llm: Any = None
+loaded_model_key: str | None = None
+loaded_model_format: str = "gguf"  # "gguf" or "safetensors"
+hf_tokenizer: Any = None
 
 
-def get_model() -> Llama:
-    global llm
-    if llm is None:
-        model_path = get_active_model_path()
-        log.info(f"Loading model on demand: {model_path.name}")
-        log.info(f"GPU layers: {INFERENCE_CONFIG['n_gpu_layers']} | "
-                 f"Context: {INFERENCE_CONFIG['n_ctx']} | "
-                 f"Threads: {INFERENCE_CONFIG['n_threads']}")
+def get_model(requested_key: str | None = None) -> Any:
+    """
+    Returns the loaded model (either Llama instance for GGUF or HF model for Safetensors).
+    If requested_key is provided or defaults to ACTIVE_MODEL_KEY, switches model dynamically.
+    """
+    global llm, loaded_model_key, loaded_model_format, hf_tokenizer
+    all_models = config.discover_all_models()
+
+    target_key = requested_key or config.ACTIVE_MODEL_KEY
+    if target_key not in all_models:
+        # Fallback check
+        target_key = "primary" if "primary" in all_models else list(all_models.keys())[0]
+
+    model_meta = all_models[target_key]
+    model_format = model_meta.get("format", "gguf")
+    target_path = Path(model_meta["path"])
+
+    if llm is None or loaded_model_key != target_key:
+        if llm is not None:
+            log.info(f"Unloading previous model '{loaded_model_key}' to free memory...")
+            try:
+                del llm
+                if hf_tokenizer is not None:
+                    del hf_tokenizer
+                    hf_tokenizer = None
+            except Exception:
+                pass
+            import gc
+            gc.collect()
+
         start = time.time()
-        llm = Llama(
-            model_path=str(model_path),
-            n_gpu_layers=INFERENCE_CONFIG["n_gpu_layers"],
-            n_ctx=INFERENCE_CONFIG["n_ctx"],
-            n_threads=INFERENCE_CONFIG["n_threads"],
-            verbose=INFERENCE_CONFIG["verbose"],
-        )
-        log.info(f"Model loaded in {time.time() - start:.1f}s")
+        if model_format == "safetensors":
+            log.info(f"Loading HuggingFace Safetensors model ({target_key}) from: {target_path}")
+            import torch
+            from transformers import AutoTokenizer, AutoModelForCausalLM
+
+            hf_tokenizer = AutoTokenizer.from_pretrained(str(target_path))
+            llm = AutoModelForCausalLM.from_pretrained(
+                str(target_path),
+                dtype=torch.bfloat16,
+                low_cpu_mem_usage=True,
+            )
+            loaded_model_format = "safetensors"
+            loaded_model_key = target_key
+            log.info(f"Safetensors model ({target_key}) loaded in {time.time() - start:.1f}s")
+        else:
+            log.info(f"Loading local GGUF LLM ({target_key}): {target_path.name}")
+            log.info(f"GPU layers: {INFERENCE_CONFIG['n_gpu_layers']} | "
+                     f"Context: {INFERENCE_CONFIG['n_ctx']} | "
+                     f"Threads: {INFERENCE_CONFIG['n_threads']}")
+            llm = Llama(
+                model_path=str(target_path),
+                n_gpu_layers=INFERENCE_CONFIG["n_gpu_layers"],
+                n_ctx=INFERENCE_CONFIG["n_ctx"],
+                n_threads=INFERENCE_CONFIG["n_threads"],
+                verbose=INFERENCE_CONFIG["verbose"],
+            )
+            loaded_model_format = "gguf"
+            loaded_model_key = target_key
+            log.info(f"GGUF Model ({target_key}) loaded in {time.time() - start:.1f}s")
+
     return llm
+
+
+def generate_chat_response(messages: list[dict], max_tokens: int = 1024, temperature: float = 0.05, top_p: float = 0.9, stop: list[str] | None = None) -> tuple[str, dict]:
+    """
+    Unified chat generation adapter that transparently works across:
+    - llama_cpp.Llama (GGUF)
+    - transformers.AutoModelForCausalLM (Safetensors)
+    Returns: (output_text, usage_dict)
+    """
+    global llm, loaded_model_format, hf_tokenizer
+    if stop is None:
+        stop = GENERATION_CONFIG["stop"]
+
+    if loaded_model_format == "safetensors":
+        import torch
+        prompt_text = ""
+        try:
+            prompt_text = hf_tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+        except Exception:
+            # Fallback text representation if chat template not supported
+            for m in messages:
+                prompt_text += f"\n<|{m['role']}|>\n{m['content']}"
+            prompt_text += "\n<|assistant|>\n"
+
+        inputs = hf_tokenizer(prompt_text, return_tensors="pt")
+        prompt_token_count = inputs["input_ids"].shape[1]
+        
+        # When running on CPU in bfloat16, cap max_new_tokens to avoid memory pressure and long hangs
+        effective_max_tokens = min(max_tokens, 150)
+        with torch.no_grad():
+            outputs = llm.generate(
+                **inputs,
+                max_new_tokens=effective_max_tokens,
+                temperature=max(temperature, 0.01),
+                top_p=top_p,
+                do_sample=temperature > 0.05,
+            )
+        output_token_count = outputs[0].shape[0] - prompt_token_count
+        raw_output = hf_tokenizer.decode(outputs[0][prompt_token_count:], skip_special_tokens=True).strip()
+        usage = {
+            "prompt_tokens": prompt_token_count,
+            "completion_tokens": output_token_count,
+            "total_tokens": prompt_token_count + output_token_count,
+        }
+        return raw_output, usage
+    else:
+        # GGUF / Llama.cpp inference
+        res = llm.create_chat_completion(
+            messages=messages,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            top_p=top_p,
+            stop=stop,
+        )
+        raw_output = res["choices"][0]["message"]["content"]
+        usage = res.get("usage", {})
+        return raw_output, usage
 
 
 @asynccontextmanager
@@ -176,6 +283,7 @@ except Exception as e:
 class ExtractRequest(BaseModel):
     text: str                    # OCR-extracted text from the document
     document_type: str = "auto"  # "auto" triggers classification first
+    model: str | None = None     # optional model override ("primary", "fallback", "qwen2.5-3b", "llama-3.2-3b")
 
 
 class ExtractResponse(BaseModel):
@@ -229,7 +337,15 @@ def extract(req: ExtractRequest):
     if not req.text or len(req.text.strip()) < 10:
         raise HTTPException(status_code=400, detail="Text too short to extract from")
 
-    model = get_model()
+    target_key = None
+    if req.model:
+        m = req.model.lower()
+        if "llama" in m or m == "fallback":
+            target_key = "fallback"
+        elif "qwen" in m or m == "primary":
+            target_key = "primary"
+
+    model = get_model(target_key)
 
     # Cap input to avoid exceeding context window
     # Reserve 2048 tokens for prompt template + response
@@ -244,7 +360,7 @@ def extract(req: ExtractRequest):
         doc_type = req.document_type
         if doc_type == "auto":
             log.info("Classifying document type...")
-            classify_response = model.create_chat_completion(
+            classify_raw, _ = generate_chat_response(
                 messages=[
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": classify_prompt(input_text)},
@@ -254,7 +370,6 @@ def extract(req: ExtractRequest):
                 top_p=GENERATION_CONFIG["top_p"],
                 stop=GENERATION_CONFIG["stop"],
             )
-            classify_raw = classify_response["choices"][0]["message"]["content"]
             classify_data = parse_and_validate(classify_raw)
             doc_type = classify_data.get("document_type", "other")
             log.info(f"Classified as: {doc_type} "
@@ -266,7 +381,7 @@ def extract(req: ExtractRequest):
 
         # Step 3: Run extraction
         log.info(f"Running extraction for document type: {doc_type}")
-        extract_response = model.create_chat_completion(
+        raw_output, _ = generate_chat_response(
             messages=[
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": extraction_prompt},
@@ -276,7 +391,6 @@ def extract(req: ExtractRequest):
             top_p=GENERATION_CONFIG["top_p"],
             stop=GENERATION_CONFIG["stop"],
         )
-        raw_output = extract_response["choices"][0]["message"]["content"]
 
         # Step 4: Parse and normalize
         parsed = parse_and_validate(raw_output)
@@ -375,32 +489,408 @@ def ocr_endpoint(req: OcrRequest):
 
 
 # ---------------------------------------------------------------------------
-# Model switch endpoint — dev only, changes take effect on server restart
+# Model management & selection endpoints — dynamic live switching
 # ---------------------------------------------------------------------------
-@app.post("/switch-model")
-def switch_model(body: dict):
+@app.get("/models")
+def list_models():
     """
-    Writes ACTIVE_MODEL to .env.backend.
-    Requires server restart to take effect.
-    Usage: POST /switch-model {"model": "primary"} or {"model": "fallback"}
+    Returns available local models, metadata, format (GGUF / Safetensors),
+    and currently active model.
     """
-    target = body.get("model")
-    if target not in ("primary", "fallback"):
-        raise HTTPException(status_code=400, detail="model must be 'primary' or 'fallback'")
+    global loaded_model_key, loaded_model_format
+    all_discovered = config.discover_all_models()
+    
+    models = []
+    for m_id, m_data in all_discovered.items():
+        is_active = config.ACTIVE_MODEL_KEY == m_id
+        is_loaded = loaded_model_key == m_id
+        models.append({
+            "id": m_id,
+            "name": m_data.get("name", m_id),
+            "format": m_data.get("format", "gguf"),
+            "family": m_data.get("family", "llm"),
+            "filename": m_data.get("filename", Path(m_data["path"]).name),
+            "path": m_data.get("path"),
+            "available": True,
+            "size_mb": m_data.get("size_mb", 0),
+            "context_window": m_data.get("context_window", config.INFERENCE_CONFIG["n_ctx"]),
+            "is_active": is_active,
+            "is_loaded": is_loaded,
+            "recommended": m_data.get("recommended", False),
+            "description": m_data.get("description", f"Local {m_data.get('format', 'GGUF').upper()} model."),
+            "is_causal_lm": m_data.get("is_causal_lm", True),
+        })
 
-    env_path = Path(__file__).parent / ".env.backend"
-    lines = env_path.read_text().splitlines()
-    updated = []
-    for line in lines:
-        if line.startswith("ACTIVE_MODEL="):
-            updated.append(f"ACTIVE_MODEL={target}")
-        else:
-            updated.append(line)
-    env_path.write_text("\n".join(updated))
+    # Additional engines available for testing/benchmarking
+    ocr_engines = [
+        {
+            "id": "paddle",
+            "name": "PaddleOCR (Local Engine)",
+            "type": "local",
+            "available": True,
+            "speed": "Fast (GPU/CPU)",
+            "description": "On-device OCR with adaptive deskew, contrast binarization, and local bounding box extraction.",
+        },
+        {
+            "id": "direct_llm",
+            "name": "Direct LLM Extraction (All-In-One)",
+            "type": "local",
+            "available": True,
+            "speed": "End-to-End LLM",
+            "description": "Bypasses standalone OCR; directly feeds clinical transcript / document text to the unified model for end-to-end extraction.",
+        },
+        {
+            "id": "gemini",
+            "name": "Gemini 2.5/3.8 Flash (Cloud Vision)",
+            "type": "cloud",
+            "available": bool(os.getenv("GEMINI_API_KEY", "")),
+            "speed": "Cloud Latency (~1-3s)",
+            "description": "Multimodal cloud extraction directly from high-resolution imagery.",
+        },
+    ]
+
+    ner_engines = [
+        {
+            "id": "rules",
+            "name": "Clinical Pattern Matching (Local Rules)",
+            "type": "local",
+            "available": True,
+            "speed": "Instant (<5ms)",
+            "description": "Regex & pharmacological taxonomy matching for Indian medications, dosages, and frequencies.",
+        },
+        {
+            "id": "direct_llm",
+            "name": "Native LLM Reasoning (All-In-One)",
+            "type": "local",
+            "available": True,
+            "speed": "Zero Additional Latency",
+            "description": "Relies entirely on the LLM's clinical weights for entity extraction, dosage parsing, and diagnosis categorization.",
+        },
+        {
+            "id": "gatortron",
+            "name": "GatorTron ONNX (Clinical BERT)",
+            "type": "local",
+            "available": Path(config.GATORTRON_ONNX_PATH).exists(),
+            "speed": "Moderate (~50-150ms)",
+            "description": "Deep transformer NER trained on clinical notes and discharge summaries.",
+        },
+    ]
 
     return {
-        "message": f"Active model set to '{target}'. Restart the server to apply.",
-        "restart_required": True,
+        "status": "ok",
+        "active_model": config.ACTIVE_MODEL_KEY,
+        "currently_loaded": loaded_model_key,
+        "loaded_format": loaded_model_format,
+        "models": models,
+        "ocr_engines": ocr_engines,
+        "ner_engines": ner_engines,
+        "hardware_offload": "GPU" if config.INFERENCE_CONFIG["n_gpu_layers"] == -1 else "CPU",
+        "pipeline_mode": getattr(config, "PIPELINE_MODE", "modular"),
+    }
+
+
+@app.post("/models/select")
+def select_model(body: dict):
+    """
+    Dynamically switches the active local LLM (GGUF or Safetensors) at runtime
+    without needing a server restart, and also persists the selection to .env.backend.
+    Usage: POST /models/select {"model": "primary" | "fallback" | "gemma-3-4b-it"}
+    """
+    global loaded_model_key, loaded_model_format
+    target_raw = body.get("model", "").strip()
+    all_discovered = config.discover_all_models()
+
+    target = None
+    target_lower = target_raw.lower()
+    for m_id in all_discovered:
+        if m_id.lower() == target_lower or target_lower in m_id.lower():
+            target = m_id
+            break
+
+    if not target:
+        if "llama" in target_lower or target_lower == "fallback":
+            target = "fallback"
+        elif "qwen" in target_lower or target_lower == "primary":
+            target = "primary"
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unknown model '{target_raw}'. Available: {list(all_discovered.keys())}"
+            )
+
+    # 1. Update runtime configuration
+    config.ACTIVE_MODEL_KEY = target
+
+    # 2. Persist to .env.backend
+    try:
+        env_path = Path(__file__).parent / ".env.backend"
+        if env_path.exists():
+            lines = env_path.read_text(encoding="utf-8").splitlines()
+            updated = []
+            for line in lines:
+                if line.startswith("ACTIVE_MODEL="):
+                    updated.append(f"ACTIVE_MODEL={target}")
+                else:
+                    updated.append(line)
+            env_path.write_text("\n".join(updated), encoding="utf-8")
+    except Exception as e:
+        log.warning(f"Could not persist ACTIVE_MODEL to .env.backend: {e}")
+
+    # 3. Load or switch model into memory immediately
+    start_time = time.time()
+    get_model(target)
+    switch_time_ms = int((time.time() - start_time) * 1000)
+
+    # 4. Optional pipeline mode update
+    if "pipeline_mode" in body:
+        new_mode = body["pipeline_mode"]
+        if new_mode in ["all_in_one", "modular"]:
+            config.PIPELINE_MODE = new_mode
+
+    return {
+        "success": True,
+        "active_model": target,
+        "loaded_model": loaded_model_key,
+        "loaded_format": loaded_model_format,
+        "switch_time_ms": switch_time_ms,
+        "pipeline_mode": getattr(config, "PIPELINE_MODE", "modular"),
+        "message": f"Successfully switched active local model to '{target}' ({loaded_model_format.upper()}).",
+    }
+
+
+@app.post("/pipeline-mode")
+def set_pipeline_mode(body: dict):
+    """
+    Toggles the extraction pipeline architecture:
+    - 'all_in_one': Large LLM (>=4B) handles OCR text extraction, clinical categorization, and NER directly
+    - 'modular': Multi-engine pipeline using dedicated specialized micro-models (PaddleOCR + Regex/GatorTron NER + LLM)
+    """
+    mode = body.get("mode", "modular")
+    if mode not in ["all_in_one", "modular"]:
+        raise HTTPException(status_code=400, detail="mode must be 'all_in_one' or 'modular'")
+    config.PIPELINE_MODE = mode
+    try:
+        env_path = Path(__file__).parent / ".env.backend"
+        if env_path.exists():
+            lines = env_path.read_text(encoding="utf-8").splitlines()
+            updated = []
+            found = False
+            for line in lines:
+                if line.startswith("PIPELINE_MODE="):
+                    updated.append(f"PIPELINE_MODE={mode}")
+                    found = True
+                else:
+                    updated.append(line)
+            if not found:
+                updated.append(f"PIPELINE_MODE={mode}")
+            env_path.write_text("\n".join(updated), encoding="utf-8")
+    except Exception as e:
+        log.warning(f"Could not persist PIPELINE_MODE to .env.backend: {e}")
+    return {
+        "success": True,
+        "pipeline_mode": mode,
+        "message": f"Pipeline mode set to '{mode}'.",
+    }
+
+
+@app.post("/switch-model")
+def switch_model(body: dict):
+    """Legacy endpoint backward compatibility."""
+    return select_model(body)
+
+
+# ---------------------------------------------------------------------------
+# Dev Benchmark & Comparison Playground Endpoint
+# ---------------------------------------------------------------------------
+class BenchmarkRequest(BaseModel):
+    text: str | None = None
+    image_base64: str | None = None
+    llm_model: str = "primary"             # "primary" (Qwen) | "fallback" (Llama)
+    ocr_engine: str = "paddle"             # "paddle" | "gemini"
+    ner_engine: str = "rules"              # "rules" | "gatortron" | "none"
+
+
+@app.post("/dev/benchmark")
+def run_benchmark(req: BenchmarkRequest):
+    """
+    Executes a structured benchmark across selected components:
+    - Measures OCR processing time & character extraction
+    - Measures LLM inference latency & token speed
+    - Measures NER latency & entity count
+    - Returns side-by-side metrics and extraction output
+    """
+    timings = {}
+    total_start = time.time()
+    text = (req.text or "").strip()
+    ocr_result = None
+
+    # Step 1: Run OCR if image provided or requested
+    if req.image_base64:
+        ocr_start = time.time()
+        b64 = req.image_base64
+        if "," in b64:
+            b64 = b64.split(",", 1)[1]
+        try:
+            image_bytes = base64.b64decode(b64)
+            if req.ocr_engine == "gemini":
+                from ocr_gemini import extract_clinical_data_gemini
+                gemini_res = extract_clinical_data_gemini(image_bytes, mime_type="image/jpeg")
+                ocr_time_ms = int((time.time() - ocr_start) * 1000)
+                timings["ocr_ms"] = ocr_time_ms
+                timings["total_ms"] = int((time.time() - total_start) * 1000)
+                return {
+                    "success": True,
+                    "engine_pipeline": {
+                        "ocr": "gemini",
+                        "llm": req.llm_model,
+                        "ner": req.ner_engine,
+                    },
+                    "timings": timings,
+                    "ocr_summary": {
+                        "lines_count": 0,
+                        "char_count": len(str(gemini_res.get("data", ""))),
+                        "confidence": 0.95,
+                    },
+                    "extracted_data": gemini_res.get("data"),
+                    "raw_response": gemini_res.get("raw_response"),
+                    "ner_entities": [],
+                }
+            else:
+                ocr_data = run_ocr(image_bytes)
+                timings["ocr_ms"] = int((time.time() - ocr_start) * 1000)
+                text = ocr_data.get("text", "")
+                ocr_result = {
+                    "lines_count": len(ocr_data.get("lines", [])),
+                    "char_count": len(text),
+                    "confidence": ocr_data.get("avg_confidence", 0.0),
+                    "preprocessing": ocr_data.get("preprocessing_applied", []),
+                }
+        except Exception as e:
+            log.error(f"Benchmark OCR error: {e}")
+            return {
+                "success": False,
+                "error": f"OCR failed: {str(e)}",
+                "timings": {"ocr_ms": int((time.time() - ocr_start) * 1000)},
+            }
+
+    if not text:
+        return {
+            "success": False,
+            "error": "No clinical text provided or extracted to run inference on.",
+        }
+
+    # Step 2: Run NER
+    ner_entities = []
+    if req.ner_engine and req.ner_engine not in ["none", "direct_llm"]:
+        ner_start = time.time()
+        try:
+            from ner_engine import run_ner as do_ner
+            ner_entities = do_ner(text)
+        except Exception as e:
+            log.warning(f"Benchmark NER error: {e}")
+        timings["ner_ms"] = int((time.time() - ner_start) * 1000)
+    else:
+        timings["ner_ms"] = 0
+
+    # Step 3: Run LLM Inference (Supports GGUF & Safetensors)
+    all_discovered = config.discover_all_models()
+    llm_key = req.llm_model or config.ACTIVE_MODEL_KEY
+    if llm_key not in all_discovered:
+        for k in all_discovered:
+            if k.lower() in llm_key.lower() or llm_key.lower() in k.lower():
+                llm_key = k
+                break
+        else:
+            llm_key = "primary" if "primary" in all_discovered else list(all_discovered.keys())[0]
+
+    llm_start = time.time()
+    try:
+        model = get_model(llm_key)
+        MAX_INPUT_CHARS = (INFERENCE_CONFIG["n_ctx"] - 2048) * 3
+        input_text = text[:MAX_INPUT_CHARS]
+
+        # Classification
+        classify_raw, _ = generate_chat_response(
+            messages=[
+                {"role": "user", "content": "Classify this clinical text into: prescription, lab_report, discharge_summary, opd_case_paper, or other.\nReturn JSON: {\"document_type\": \"...\"}\nText:\n" + input_text[:500]},
+            ],
+            max_tokens=48,
+            temperature=0.05,
+            top_p=GENERATION_CONFIG["top_p"],
+            stop=GENERATION_CONFIG["stop"],
+        )
+        classify_data = parse_and_validate(classify_raw)
+        doc_type = classify_data.get("document_type", "prescription")
+
+        # Extraction with focused prompt for fast benchmarking
+        benchmark_prompt = (
+            f"You are a clinical document extractor. Extract patient, vitals, medications, and diagnosis from the medical text.\n"
+            f"Document text:\n{input_text}\n\n"
+            f"Return ONLY a valid JSON object matching this schema:\n"
+            f"{{\n"
+            f'  "document_type": "{doc_type}",\n'
+            f'  "patient_name": {{"value": null, "confidence": "high"}},\n'
+            f'  "doctor_name": {{"value": null, "confidence": "high"}},\n'
+            f'  "date": {{"value": null, "confidence": "high"}},\n'
+            f'  "diagnosis": {{"value": null, "confidence": "high"}},\n'
+            f'  "medications": [\n'
+            f'    {{"name": null, "dosage": null, "frequency": null, "duration": null}}\n'
+            f'  ]\n'
+            f"}}"
+        )
+        raw_output, usage = generate_chat_response(
+            messages=[
+                {"role": "user", "content": benchmark_prompt},
+            ],
+            max_tokens=GENERATION_CONFIG["max_tokens"],
+            temperature=GENERATION_CONFIG["temperature"],
+            top_p=GENERATION_CONFIG["top_p"],
+            stop=GENERATION_CONFIG["stop"],
+        )
+        parsed = parse_and_validate(raw_output)
+        normalized = null_undefined_fields(parsed)
+        timings["llm_ms"] = int((time.time() - llm_start) * 1000)
+    except Exception as e:
+        log.error(f"Benchmark LLM error: {e}")
+        return {
+            "success": False,
+            "error": f"LLM inference error: {str(e)}",
+            "timings": timings,
+        }
+
+    timings["total_ms"] = int((time.time() - total_start) * 1000)
+
+    # Calculate token generation metrics
+    prompt_tokens = usage.get("prompt_tokens", 0)
+    completion_tokens = usage.get("completion_tokens", 0)
+    tok_per_sec = round(completion_tokens / (timings["llm_ms"] / 1000.0), 1) if timings["llm_ms"] > 0 else 0
+
+    return {
+        "success": True,
+        "engine_pipeline": {
+            "llm": {
+                "id": llm_key,
+                "name": all_discovered.get(llm_key, {}).get("name", llm_key),
+                "format": loaded_model_format.upper(),
+                "tokens_prompt": prompt_tokens,
+                "tokens_completion": completion_tokens,
+                "tokens_per_sec": tok_per_sec,
+            },
+            "ocr": req.ocr_engine,
+            "ner": req.ner_engine,
+        },
+        "document_type": doc_type,
+        "timings": timings,
+        "ocr_summary": ocr_result,
+        "ner_summary": {
+            "count": len(ner_entities),
+            "drugs_found": [e["text"] for e in ner_entities if e.get("type") == "DRUG"],
+            "dosages_found": [e["text"] for e in ner_entities if e.get("type") == "DOSAGE"],
+            "diagnoses_found": [e["text"] for e in ner_entities if e.get("type") == "DIAGNOSIS"],
+        },
+        "ner_entities": ner_entities,
+        "extracted_data": normalized,
+        "raw_response": raw_output,
     }
 
 
@@ -467,29 +957,30 @@ def system_info():
         has_local_model = bool(model_info.get("primary_model_available") or model_info.get("fallback_model_available"))
 
         # Requirements:
-        # 1. CPU: Ryzen 7+ / Intel Core i7+ (or Ryzen 9, Threadripper, i9, Xeon, or >= 16 logical cores)
+        # Minimum configuration requirement to enable local LLM: 16 GB RAM and 6 GB VRAM detected
+        # 1. CPU: Modern multi-core CPU (Core i5/i7/i9, Core Ultra, Core 5/7/9, Ryzen 5/7/9, Apple Silicon, or >= 6 cores)
         name_lower = cpu_name.lower()
-        is_cpu_supported = any(x in name_lower for x in ["ryzen 7", "ryzen 9", "threadripper", "i7", "i9", "xeon", "ultra 7", "ultra 9", "m1 pro", "m1 max", "m2 pro", "m2 max", "m3 pro", "m3 max", "m4 pro", "m4 max"]) or (cpu_cores >= 16)
+        is_cpu_supported = any(x in name_lower for x in ["ryzen 5", "ryzen 7", "ryzen 9", "threadripper", "i5", "i7", "i9", "core 5", "core 7", "core 9", "xeon", "ultra 5", "ultra 7", "ultra 9", "m1", "m2", "m3", "m4"]) or (cpu_cores >= 6)
 
         # 2. RAM: >= 16 GB (threshold >= 15.0)
         is_ram_supported = total_ram_gb >= 15.0
 
-        # 3. VRAM: >= 8 GB (threshold >= 7.5)
-        is_vram_supported = gpu_vram_gb >= 7.5
+        # 3. VRAM: >= 6 GB (threshold >= 5.5)
+        is_vram_supported = gpu_vram_gb >= 5.5
 
         is_hardware_supported = is_cpu_supported and is_ram_supported and is_vram_supported
         is_ready = is_hardware_supported and has_local_model
 
         missing_requirements = []
         if not is_cpu_supported:
-            missing_requirements.append("Ryzen 7 / i7+ CPU")
+            missing_requirements.append(f"Compatible multi-core CPU ({cpu_name})")
         if not is_ram_supported:
             missing_requirements.append(f"16 GB RAM ({total_ram_gb} GB detected)")
         if not is_vram_supported:
-            missing_requirements.append(f"8 GB VRAM ({gpu_vram_gb} GB detected)" if gpu_detected else "8 GB Dedicated GPU VRAM")
+            missing_requirements.append(f"6 GB VRAM ({gpu_vram_gb} GB detected)" if gpu_detected else "6 GB Dedicated GPU VRAM")
 
         if not is_hardware_supported:
-            recommendation_reason = f"Device does not meet minimum specs: requires Ryzen 7 / i7+, 16 GB RAM, and 8 GB VRAM. (Missing: {', '.join(missing_requirements)})."
+            recommendation_reason = f"Device does not meet minimum specs: requires 16 GB RAM and 6 GB VRAM. (Missing: {', '.join(missing_requirements)})."
         elif not has_local_model:
             recommendation_reason = "Hardware compatible, but local model weights (.gguf) are not found in model directory."
         else:

@@ -9,6 +9,8 @@ import { cn } from '@/lib/utils'
 
 const CONSOLE_NAV_ITEMS = [
   { label: 'Overview', href: '/console' },
+  { label: 'AI Models & Benchmark', href: '/console/models' },
+  { label: 'Billing & Access', href: '/console/billing' },
   { label: 'Feature Flags', href: '/console/flags' },
   { label: 'Database', href: '/console/db' },
 ]

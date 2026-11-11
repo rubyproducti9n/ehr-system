@@ -102,7 +102,7 @@ export function exportTableToPdf({
       fillColor: [248, 250, 252],
     },
     margin: { left: 40, right: 40, top: 40, bottom: 45 },
-    didDrawPage: (hookData) => {
+    didDrawPage: (hookData: any) => {
       // Footer page numbering
       const pageNumber = hookData.pageNumber
       const totalPages = (doc as any).internal.getNumberOfPages()
@@ -294,7 +294,7 @@ export function exportAllSystemDataToPdf(allData: DevExportMultiData) {
         fillColor: [248, 250, 252],
       },
       margin: { left: 40, right: 40, top: 50, bottom: 45 },
-      didDrawPage: (hookData) => {
+      didDrawPage: (hookData: any) => {
         const pageNumber = hookData.pageNumber
         const totalPages = (doc as any).internal.getNumberOfPages()
         doc.setFontSize(8)

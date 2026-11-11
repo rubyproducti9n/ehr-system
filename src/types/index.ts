@@ -243,3 +243,14 @@ export interface ActivityLog {
 
 
 
+
+export interface BillingStatus {
+  loading: boolean
+  isSuspended: boolean
+  suspendMessage: string
+  isTrial: boolean
+  trialEndDate: string | null      // ISO date string e.g. "2026-11-15"
+  daysUntilExpiry: number | null   // null if not trial, negative if expired
+  isTrialExpiringSoon: boolean     // true if daysUntilExpiry >= 0 && <= 7
+  isTrialExpired: boolean          // true if trialEndDate is in the past
+}

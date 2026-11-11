@@ -37,6 +37,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { LearnMoreFeaturesDialog } from '@/components/shared/LearnMoreFeaturesDialog'
+import { useBilling } from '@/context/BillingContext'
+import { TrialWarningCard } from '@/components/billing/TrialWarningCard'
 
 export default function DashboardPage() {
   const router = useRouter()
@@ -48,6 +50,9 @@ export default function DashboardPage() {
 
   const hospitalName = useAppStore((state) => state.hospitalName)
   const userRole = useAppStore((state) => state.userRole)
+  const hospitalId = useAppStore((state) => state.hospitalId)
+  const billing = useBilling()
+  const isSuperAdmin = (userRole as string) === 'superAdmin' || (userRole as string) === 'super_admin'
   const [showWelcome, setShowWelcome] = useState(false)
 
   useEffect(() => {
@@ -69,6 +74,9 @@ export default function DashboardPage() {
   // Quick Action Sheet States
   const [patientSheetOpen, setPatientSheetOpen] = useState(false)
   const [appointmentSheetOpen, setAppointmentSheetOpen] = useState(false)
+  const [learnMoreOpen, setLearnMoreOpen] = useState(false)
+
+  const { status: backendStatus } = useBackendHealth(user?.email || '', userRole, null)
 
   // Facility Map for fast lookup
   const facilityMap = useMemo(() => {
@@ -179,12 +187,15 @@ export default function DashboardPage() {
     receptionist: 'Receptionist',
   }
 
-  const [learnMoreOpen, setLearnMoreOpen] = useState(false)
-
-  const { status: backendStatus } = useBackendHealth(user?.email || '', userRole, null)
-
   return (
     <div className="space-y-8">
+      {billing.isTrialExpiringSoon && !isSuperAdmin && billing.trialEndDate && hospitalId && (
+        <TrialWarningCard
+          hospitalId={hospitalId}
+          daysUntilExpiry={billing.daysUntilExpiry!}
+          trialEndDate={billing.trialEndDate}
+        />
+      )}
       {/* Welcome Banner */}
       {showWelcome && (
         <div className="flex items-center justify-between bg-primary/5 border border-primary/20 rounded-lg p-4 transition-all">
@@ -582,6 +593,14 @@ export default function DashboardPage() {
         open={learnMoreOpen}
         onOpenChange={setLearnMoreOpen}
       />
+
+      {/* Visible Role Debug Badge for testing */}
+      <div className="fixed bottom-4 right-4 z-50 bg-black/90 text-white text-xs px-3 py-2 rounded-lg font-mono shadow-xl border border-slate-700 flex items-center gap-2">
+        <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+        <span>role: <strong>{userRole ?? 'null'}</strong></span>
+        <span className="text-slate-400">|</span>
+        <span>uid: {user?.uid?.slice(0, 8)}</span>
+      </div>
     </div>
   )
 }

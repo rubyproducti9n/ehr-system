@@ -170,7 +170,7 @@
     },
 
     "hospitals": {
-      ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'dev'",
+      ".read": "auth != null",
       ".write": "auth != null",
       "$hospitalId": {
         ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists() || root.child('users').child(auth.uid).child('role').val() === 'dev')",
@@ -227,6 +227,11 @@
       ".read": "auth != null",
       ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'dev'",
       "$other": { ".validate": "true" }
+    },
+
+    "pendingHospitals": {
+      ".read": "auth != null",
+      ".write": true
     },
 
     "providerEmails": {

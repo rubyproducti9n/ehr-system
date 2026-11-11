@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useMemo } from "react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { Toaster } from "@/components/ui/toaster"
 import { Sidebar } from "@/components/layout/Sidebar"
@@ -11,11 +11,16 @@ import { useAuth } from "@/hooks/useAuth"
 import { subscribeToSettings } from "@/lib/services/settingsService"
 import { subscribeToFlags } from "@/lib/services/featureFlagService"
 import { cn } from "@/lib/utils"
-import { ref, get } from "firebase/database"
+import { ref, get, onValue } from "firebase/database"
 import { db, auth } from "@/lib/firebase"
 import { signOut } from "firebase/auth"
 import { Loader2 } from "lucide-react"
 import { migrateUserStructureIfNeeded } from "@/lib/services/authService"
+import { useBillingStatus } from "@/hooks/useBillingStatus"
+import { SuspendOverlay } from "@/components/billing/SuspendOverlay"
+import { TrialExpiryDialog } from "@/components/billing/TrialExpiryDialog"
+import { hasAcknowledgedDialogToday, setDialogAcknowledgedToday } from "@/lib/billingStorage"
+import { BillingProvider } from "@/context/BillingContext"
 
 export default function DashboardLayout({
   children,
@@ -25,21 +30,64 @@ export default function DashboardLayout({
   const { user, loading } = useAuth()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [isRehydrating, setIsRehydrating] = useState(false)
+  const [showTrialDialog, setShowTrialDialog] = useState(false)
+
   const sidebarCollapsed = useAppStore((state) => state.sidebarCollapsed)
   const setAppSettings = useAppStore((state) => state.setAppSettings)
   const setBackendUrl = useAppStore((state) => state.setBackendUrl)
   const setTranscriptionUrl = useAppStore((state) => state.setTranscriptionUrl)
   const setFeatureFlags = useAppStore((state) => state.setFeatureFlags)
   const currentUser = useAppStore((state) => state.currentUser)
-  const hospitalId = useAppStore((state) => state.hospitalId)
+  const rawHospitalId = useAppStore((state) => state.hospitalId)
+  const hospitalId = typeof rawHospitalId === 'string' ? rawHospitalId.trim() : ''
+  const billing = useBillingStatus(hospitalId)
+  const { loading: billingLoading, isTrialExpiringSoon, isSuspended, isTrial, isTrialExpired, trialEndDate, daysUntilExpiry, suspendMessage } = billing
+
+  const billingValue = useMemo(
+    () => ({
+      loading: billingLoading,
+      isSuspended,
+      suspendMessage,
+      isTrial,
+      trialEndDate,
+      daysUntilExpiry,
+      isTrialExpiringSoon,
+      isTrialExpired,
+    }),
+    [
+      billingLoading,
+      isSuspended,
+      suspendMessage,
+      isTrial,
+      trialEndDate,
+      daysUntilExpiry,
+      isTrialExpiringSoon,
+      isTrialExpired,
+    ]
+  )
+
   const setHospitalId = useAppStore((state) => state.setHospitalId)
   const setHospitalCode = useAppStore((state) => state.setHospitalCode)
   const setHospitalName = useAppStore((state) => state.setHospitalName)
+  const userRole = useAppStore((state) => state.userRole)
   const setUserRole = useAppStore((state) => state.setUserRole)
   const setAvailableHospitals = useAppStore((state) => state.setAvailableHospitals)
   const isHospitalSwitching = useAppStore((state) => state.isHospitalSwitching)
 
-  const hospitalName = useAppStore((state) => state.hospitalName)
+  const isSuperAdmin = (userRole as string) === 'super_admin' || (userRole as string) === 'superAdmin'
+
+  // Trigger dialog once billing resolves
+  useEffect(() => {
+    if (
+      !billingLoading &&
+      isTrialExpiringSoon &&
+      isSuperAdmin &&
+      hospitalId &&
+      !hasAcknowledgedDialogToday(hospitalId)
+    ) {
+      setShowTrialDialog(true)
+    }
+  }, [billingLoading, isTrialExpiringSoon, isSuperAdmin, hospitalId])
 
   useEffect(() => {
     if (!hospitalId) return
@@ -54,64 +102,56 @@ export default function DashboardLayout({
   }, [hospitalId, setFeatureFlags])
 
   useEffect(() => {
-    if (currentUser) {
-      const rehydrateSession = async () => {
-        try {
-          if (!hospitalId) {
-            setIsRehydrating(true)
-          }
-          const snap = await get(ref(db, `users/${currentUser.uid}`))
-          if (!snap.exists()) {
-            await signOut(auth)
-            return
-          }
-          const userData = snap.val()
+    if (!currentUser?.uid) return
 
-          // Run migration if user has old structure
-          if (!userData.activeHospitalId && userData.hospitalId) {
-            await migrateUserStructureIfNeeded(currentUser.uid, userData)
-            // Re-read after migration
-            const migrated = await get(ref(db, `users/${currentUser.uid}`))
-            Object.assign(userData, migrated.val())
-          }
-
-          const activeHospitalId = userData.activeHospitalId
-          if (!activeHospitalId) {
-            await signOut(auth)
-            return
-          }
-
-          const hospitalEntry = userData.hospitals?.[activeHospitalId]
-          const role = hospitalEntry?.role ?? userData.role ?? 'doctor'
-
-          setHospitalId(activeHospitalId)
-          setHospitalCode(userData.activeHospitalCode ?? '')
-          setUserRole(role)
-
-          // Build available hospitals list
-          const availableHospitals = Object.entries(userData.hospitals ?? {}).map(
-            ([hid, hdata]: [string, any]) => ({
-              hospitalId: hid,
-              hospitalCode: hdata.hospitalCode ?? '',
-              role: hdata.role ?? 'doctor',
-            })
-          )
-          setAvailableHospitals(availableHospitals)
-
-          // Fetch hospital name
-          const profileSnap = await get(ref(db, `hospitals/${activeHospitalId}/profile/name`))
-          if (profileSnap.exists()) {
-            setHospitalName(profileSnap.val())
-          }
-        } catch (err) {
-          console.error("Failed to rehydrate session:", err)
-        } finally {
-          setIsRehydrating(false)
-        }
+    const userRef = ref(db, `users/${currentUser.uid}`)
+    const unsubscribe = onValue(userRef, async (snap) => {
+      if (!snap.exists()) {
+        await signOut(auth)
+        return
       }
-      rehydrateSession()
-    }
-  }, [currentUser?.uid, hospitalId, setHospitalId, setHospitalCode, setUserRole, setAvailableHospitals, setHospitalName])
+
+      const userData = snap.val()
+
+      // Run migration if user has old structure
+      if (!userData.activeHospitalId && userData.hospitalId) {
+        await migrateUserStructureIfNeeded(currentUser.uid, userData)
+        return
+      }
+
+      const activeHospitalId = userData.activeHospitalId
+      if (!activeHospitalId) {
+        await signOut(auth)
+        return
+      }
+
+      const hospitalEntry = userData.hospitals?.[activeHospitalId]
+      const role = userData.role ?? hospitalEntry?.role ?? 'doctor'
+
+      setHospitalId(activeHospitalId)
+      setHospitalCode(userData.activeHospitalCode ?? '')
+      setUserRole(role)
+
+      // Build available hospitals list
+      const availableHospitals = Object.entries(userData.hospitals ?? {}).map(
+        ([hid, hdata]: [string, any]) => ({
+          hospitalId: hid,
+          hospitalCode: hdata.hospitalCode ?? '',
+          role: hdata.role ?? 'doctor',
+        })
+      )
+      setAvailableHospitals(availableHospitals)
+
+      // Fetch hospital name
+      const profileSnap = await get(ref(db, `hospitals/${activeHospitalId}/profile/name`))
+      if (profileSnap.exists()) {
+        setHospitalName(profileSnap.val())
+      }
+      setIsRehydrating(false)
+    })
+
+    return () => unsubscribe()
+  }, [currentUser?.uid, setHospitalId, setHospitalCode, setUserRole, setAvailableHospitals, setHospitalName])
 
   useEffect(() => {
     if (!hospitalId) return
@@ -135,65 +175,96 @@ export default function DashboardLayout({
       })
   )
 
+  // Session loading or rehydration
   if (loading || isRehydrating) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          <p className="text-sm text-muted-foreground font-medium">Loading session...</p>
-        </div>
+      <div className="fixed inset-0 bg-background flex items-center justify-center">
+        <Loader2 className="animate-spin text-muted-foreground" size={32} />
       </div>
     )
   }
-
 
   // If user is not authenticated and not loading, render clean full-screen wrapper for landing page
   if (!loading && !user) {
     return (
-      <QueryClientProvider client={queryClient}>
-        <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 p-4">
-          <ErrorBoundary>{children}</ErrorBoundary>
-        </div>
-        <Toaster />
-      </QueryClientProvider>
+      <BillingProvider value={billingValue}>
+        <QueryClientProvider client={queryClient}>
+          <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 p-4">
+            <ErrorBoundary>{children}</ErrorBoundary>
+          </div>
+          <Toaster />
+        </QueryClientProvider>
+      </BillingProvider>
     )
   }
 
+  // Gate 1: loading
+  if (billingLoading) {
+    return (
+      <div className="fixed inset-0 bg-background flex items-center justify-center">
+        <Loader2 className="animate-spin text-muted-foreground" size={32} />
+      </div>
+    )
+  }
+
+  // Gate 2: suspended (includes expired trial)
+  if (isSuspended) {
+    return <SuspendOverlay message={suspendMessage} />
+  }
+
+  // Gate 3: normal render with optional trial dialog
   return (
-    <QueryClientProvider client={queryClient}>
-      <div className="min-h-screen bg-background relative">
-        {isHospitalSwitching && (
-          <div className="fixed inset-0 bg-background/60 backdrop-blur-sm z-50 flex items-center justify-center">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground bg-card px-4 py-3 rounded-lg shadow-lg border">
-              <Loader2 className="h-4 w-4 animate-spin text-primary" />
-              Switching hospital...
+    <BillingProvider value={billingValue}>
+      <QueryClientProvider client={queryClient}>
+        <div className="min-h-screen bg-background relative">
+          {isHospitalSwitching && (
+            <div className="fixed inset-0 bg-background/60 backdrop-blur-sm z-50 flex items-center justify-center">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground bg-card px-4 py-3 rounded-lg shadow-lg border">
+                <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                Switching hospital...
+              </div>
             </div>
-          </div>
+          )}
+
+          {/* Responsive Sidebar (desktop fixed 240px or 64px, mobile Sheet) */}
+          <Sidebar
+            mobileOpen={mobileOpen}
+            onMobileOpenChange={setMobileOpen}
+          />
+
+          {/* Top Header */}
+          <Header onMenuClick={() => setMobileOpen(true)} />
+
+          {/* Main Content Area: offset 240px/64px from left on desktop, 56px from top */}
+          <main
+            className={cn(
+              "pt-14 transition-all duration-300 ease-in-out",
+              sidebarCollapsed ? "lg:pl-16" : "lg:pl-60"
+            )}
+          >
+            <div className="p-4 sm:p-6">
+              <ErrorBoundary>{children}</ErrorBoundary>
+            </div>
+          </main>
+        </div>
+
+        {/* Trial dialog — superAdmin only, once per day */}
+        {showTrialDialog && billing.trialEndDate && (
+          <TrialExpiryDialog
+            hospitalId={hospitalId || ''}
+            daysUntilExpiry={billing.daysUntilExpiry!}
+            trialEndDate={billing.trialEndDate}
+            onDismiss={() => {
+              if (hospitalId) {
+                setDialogAcknowledgedToday(hospitalId)
+              }
+              setShowTrialDialog(false)
+            }}
+          />
         )}
 
-        {/* Responsive Sidebar (desktop fixed 240px or 64px, mobile Sheet) */}
-        <Sidebar
-          mobileOpen={mobileOpen}
-          onMobileOpenChange={setMobileOpen}
-        />
-
-        {/* Top Header */}
-        <Header onMenuClick={() => setMobileOpen(true)} />
-
-        {/* Main Content Area: offset 240px/64px from left on desktop, 56px from top */}
-        <main
-          className={cn(
-            "pt-14 transition-all duration-300 ease-in-out",
-            sidebarCollapsed ? "lg:pl-16" : "lg:pl-60"
-          )}
-        >
-          <div className="p-4 sm:p-6">
-            <ErrorBoundary>{children}</ErrorBoundary>
-          </div>
-        </main>
-      </div>
-      <Toaster />
-    </QueryClientProvider>
+        <Toaster />
+      </QueryClientProvider>
+    </BillingProvider>
   )
 }
-

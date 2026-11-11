@@ -17,8 +17,12 @@ Pipeline per image:
 
 import logging
 import math
+import os
 import numpy as np
 import cv2
+
+# Fix for PaddleOCR with protobuf >= 4 / 6
+os.environ["PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION"] = "python"
 
 log = logging.getLogger("ehr-ocr")
 

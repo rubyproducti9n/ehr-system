@@ -15,7 +15,12 @@ import {
   CheckCircle2,
   Download,
   Loader2,
+  ShieldCheck,
+  ShieldAlert,
+  Clock,
+  Settings2,
 } from 'lucide-react'
+import { BillingModal } from '@/components/console/BillingModal'
 import { useAllHospitals } from '@/hooks/useAllHospitals'
 import { useAllAuditLogs } from '@/hooks/useAllAuditLogs'
 import { formatDate, encodeEmailForFirebase } from '@/lib/utils'
@@ -63,6 +68,7 @@ export default function ConsolePage() {
   const { toast } = useToast()
   const [exporting, setExporting] = useState(false)
   const [backfillLoading, setBackfillLoading] = useState(false)
+  const [selectedHospitalForBilling, setSelectedHospitalForBilling] = useState<{ id: string; name: string } | null>(null)
 
   const {
     hospitals,
@@ -309,6 +315,7 @@ export default function ConsolePage() {
                 <th className="px-4 py-3 font-semibold text-right">Patients</th>
                 <th className="px-4 py-3 font-semibold">Registered</th>
                 <th className="px-4 py-3 font-semibold text-center">Status</th>
+                <th className="px-4 py-3 font-semibold text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -322,11 +329,12 @@ export default function ConsolePage() {
                     <td className="px-4 py-3 text-right"><Skeleton className="h-4 w-8 ml-auto bg-slate-100" /></td>
                     <td className="px-4 py-3"><Skeleton className="h-4 w-20 bg-slate-100" /></td>
                     <td className="px-4 py-3 text-center"><Skeleton className="h-4 w-12 mx-auto bg-slate-100" /></td>
+                    <td className="px-4 py-3 text-right"><Skeleton className="h-4 w-16 ml-auto bg-slate-100" /></td>
                   </tr>
                 ))
               ) : hospitals.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-400 italic">
+                  <td colSpan={8} className="px-4 py-8 text-center text-slate-400 italic">
                     No hospital tenants found in registry.
                   </td>
                 </tr>
@@ -356,6 +364,18 @@ export default function ConsolePage() {
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                         Active
                       </span>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setSelectedHospitalForBilling({ id: h.hospitalId, name: h.name })}
+                        className="h-7 px-2.5 text-[11px] gap-1.5 border-slate-200 hover:border-indigo-300 hover:text-indigo-600"
+                        title="Manage billing and access control for this tenant"
+                      >
+                        <Settings2 className="h-3 w-3" />
+                        Billing
+                      </Button>
                     </td>
                   </tr>
                 ))
@@ -432,7 +452,27 @@ export default function ConsolePage() {
         <h2 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
           Management Modules
         </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <Link
+            href="/console/models"
+            className="flex items-center justify-between p-4 rounded-xl border border-slate-200/80 bg-white hover:border-indigo-300 hover:shadow-sm transition-all group"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-100 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
+                <Sparkles className="h-4 w-4" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-slate-900 group-hover:text-indigo-600 transition-colors">
+                  AI Models &amp; Benchmark
+                </p>
+                <p className="text-xs text-slate-500">
+                  Select active local LLM, switch engines, test &amp; compare
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="h-4 w-4 text-slate-400 group-hover:text-indigo-600 transition-colors" />
+          </Link>
+
           <Link
             href="/console/flags"
             className="flex items-center justify-between p-4 rounded-xl border border-slate-200/80 bg-white hover:border-indigo-300 hover:shadow-sm transition-all group"
@@ -492,6 +532,16 @@ export default function ConsolePage() {
           Run once after deploying provider email uniqueness. Registers all existing providers.
         </p>
       </div>
+
+      {/* Billing & Access Control Modal for Devs */}
+      <BillingModal
+        hospitalId={selectedHospitalForBilling?.id || null}
+        hospitalName={selectedHospitalForBilling?.name}
+        open={Boolean(selectedHospitalForBilling)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedHospitalForBilling(null)
+        }}
+      />
     </div>
   )
 }

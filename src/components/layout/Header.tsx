@@ -42,6 +42,7 @@ const ROLE_LABELS: Record<string, string> = {
   admin: "Admin",
   doctor: "Doctor",
   receptionist: "Receptionist",
+  dev: "Developer",
 }
 
 interface HeaderProps {
