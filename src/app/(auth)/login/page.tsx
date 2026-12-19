@@ -14,7 +14,9 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { auth, db } from '@/lib/firebase'
 import { ref, get } from 'firebase/database'
+import { signInWithEmailAndPassword, signOut } from 'firebase/auth'
 import { setSessionCookie } from '@/lib/auth'
+import { isDeveloper } from '@/lib/devAccess'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -38,10 +40,6 @@ export default function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!hospitalCode.trim()) {
-      setError('Please enter your hospital code.')
-      return
-    }
     if (!email.trim() || !password) {
       setError('Please enter your email and password.')
       return
@@ -51,6 +49,41 @@ export default function LoginPage() {
     setError(null)
 
     try {
+      // If Hospital Code is omitted, allow Developer accounts to sign in directly to /console
+      if (!hospitalCode.trim()) {
+        const cred = await signInWithEmailAndPassword(auth, email.trim().toLowerCase(), password)
+        const userSnap = await get(ref(db, `users/${cred.user.uid}`))
+        const userData = userSnap.exists() ? userSnap.val() : {}
+        const userRole = userData?.role || null
+
+        if (!isDeveloper(cred.user.email, userRole)) {
+          await signOut(auth)
+          setError('Please enter your hospital code.')
+          setIsLoading(false)
+          return
+        }
+
+        const token = await cred.user.getIdToken()
+        setSessionCookie(token)
+
+        const activeHospitalId = userData?.activeHospitalId || userData?.hospitalId || ''
+        const activeHospitalCode = userData?.activeHospitalCode || userData?.hospitalCode || ''
+
+        setCurrentUser({
+          uid: cred.user.uid,
+          email: cred.user.email || email.trim().toLowerCase(),
+          displayName: userData?.displayName || cred.user.displayName || cred.user.email?.split('@')[0] || 'Developer',
+          role: userRole || 'dev',
+          hospitalId: activeHospitalId,
+          hospitalCode: activeHospitalCode,
+        })
+        setHospitalId(activeHospitalId || null)
+        setHospitalCode(activeHospitalCode || null)
+        setUserRole(userRole || 'dev')
+        router.push('/console')
+        return
+      }
+
       const result = await loginUser({
         hospitalCode,
         email: email.trim().toLowerCase(),
@@ -178,7 +211,6 @@ export default function LoginPage() {
               value={hospitalCode}
               onChange={(e) => setHospitalCodeInput(e.target.value.toUpperCase())}
               disabled={isLoading}
-              required
               className="font-mono uppercase tracking-wider"
             />
           </div>
