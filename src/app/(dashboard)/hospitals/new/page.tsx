@@ -9,12 +9,20 @@ import { generateUniqueCode } from '@/lib/hospitalCode'
 import { switchHospital } from '@/lib/services/authService'
 import { writeActivityLog } from '@/lib/services/activityLogService'
 import { validateEmail, validatePhone } from '@/lib/utils'
-import { ref, update, set, push } from 'firebase/database'
-import { db } from '@/lib/firebase'
+import { ref, get } from 'firebase/database'
+import { auth, db } from '@/lib/firebase'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { useToast } from '@/hooks/use-toast'
 
 export default function NewHospitalPage() {
@@ -54,6 +62,7 @@ export default function NewHospitalPage() {
   } | null>(null)
   const [copied, setCopied] = useState(false)
   const [isSwitchingNow, setIsSwitchingNow] = useState(false)
+  const [limitDialogOpen, setLimitDialogOpen] = useState(false)
 
   if (!isAuthorized) {
     return (
@@ -104,45 +113,50 @@ export default function NewHospitalPage() {
     setIsSubmitting(true)
 
     try {
-      const newCode = await generateUniqueCode()
-      const hospitalsRef = ref(db, 'hospitals')
-      const newHospitalRef = push(hospitalsRef)
-      const newId = newHospitalRef.key || `hosp_${Date.now()}`
-      const now = new Date().toISOString()
+      const isDev = isDeveloper(currentUser, userRole)
+      if (!isDev) {
+        const limitSnap = await get(ref(db, `accountLimits/${currentUser.uid}/maxHospitals`))
+        const maxHospitals = limitSnap.exists() && typeof limitSnap.val() === 'number' ? limitSnap.val() : 1
+        if (availableHospitals.length >= maxHospitals) {
+          setLimitDialogOpen(true)
+          setIsSubmitting(false)
+          return
+        }
+      }
 
-      // 1. Add to current user's hospitals map first to satisfy rules
-      await update(ref(db, `users/${currentUser.uid}`), {
-        [`hospitals/${newId}/role`]: 'super_admin',
-        [`hospitals/${newId}/hospitalCode`]: newCode,
-        [`hospitals/${newId}/joinedAt`]: now,
+      const idToken = await auth.currentUser?.getIdToken()
+      if (!idToken) {
+        throw new Error('Authentication session expired. Please sign in again.')
+      }
+
+      const res = await fetch('/api/hospitals/create', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          hospitalName: hospitalName.trim(),
+          address: address.trim(),
+          phone: phone.trim(),
+          hospitalEmail: hospitalEmail.trim().toLowerCase(),
+        }),
       })
 
-      // 2. Create hospital profile, default facility, and staff entry
-      await update(ref(db, `hospitals/${newId}`), {
-        [`profile/name`]: hospitalName.trim(),
-        [`profile/address`]: address.trim(),
-        [`profile/phone`]: phone.trim(),
-        [`profile/email`]: hospitalEmail.trim().toLowerCase(),
-        [`profile/createdAt`]: now,
-        [`profile/superAdminUid`]: currentUser.uid,
-        [`profile/hospitalCode`]: newCode,
-        [`staff/${currentUser.uid}/uid`]: currentUser.uid,
-        [`staff/${currentUser.uid}/email`]: currentUser.email || '',
-        [`staff/${currentUser.uid}/displayName`]: currentUser.displayName || 'Super Admin',
-        [`staff/${currentUser.uid}/role`]: 'super_admin',
-        [`staff/${currentUser.uid}/joinedAt`]: now,
-        [`staff/${currentUser.uid}/isActive`]: true,
-        [`facilities/${newId}_default/id`]: `${newId}_default`,
-        [`facilities/${newId}_default/name`]: hospitalName.trim(),
-        [`facilities/${newId}_default/address`]: address.trim(),
-        [`facilities/${newId}_default/phone`]: phone.trim(),
-        [`facilities/${newId}_default/createdAt`]: now,
-      })
+      const data = await res.json()
+      if (res.status === 403 && data?.error === 'HOSPITAL_LIMIT_REACHED') {
+        setLimitDialogOpen(true)
+        setIsSubmitting(false)
+        return
+      }
+      if (!res.ok) {
+        throw new Error(data?.error || 'Failed to create hospital')
+      }
 
-      // 3. Write hospital code mapping
-      await set(ref(db, `hospitalCodes/${newCode}`), newId)
+      const newId = data.id
+      const newCode = data.code
 
-      // 4. Log activity
+      // Log activity
       await writeActivityLog({
         hospitalId: newId,
         action: 'auth.register_hospital',
@@ -411,6 +425,25 @@ export default function NewHospitalPage() {
           </form>
         </CardContent>
       </Card>
+
+      <Dialog open={limitDialogOpen} onOpenChange={setLimitDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Hospital limit reached</DialogTitle>
+            <DialogDescription className="pt-2">
+              Your current plan supports 1 hospital. To manage multiple hospitals from a single console, please contact us to extend your plan.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" onClick={() => setLimitDialogOpen(false)}>
+              Close
+            </Button>
+            <Button asChild>
+              <a href="tel:+918888214824">Contact Us (+91 88882 14824)</a>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

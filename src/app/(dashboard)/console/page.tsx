@@ -21,6 +21,8 @@ import {
   Settings2,
 } from 'lucide-react'
 import { BillingModal } from '@/components/console/BillingModal'
+import { AdminHospitalLimitsCard } from '@/components/console/AdminHospitalLimitsCard'
+import { RegisterUserCard } from '@/components/console/RegisterUserCard'
 import { useAllHospitals } from '@/hooks/useAllHospitals'
 import { useAllAuditLogs } from '@/hooks/useAllAuditLogs'
 import { formatDate, encodeEmailForFirebase } from '@/lib/utils'
@@ -514,6 +516,12 @@ export default function ConsolePage() {
           </Link>
         </div>
       </div>
+
+      {/* Register User (Developer Only) */}
+      <RegisterUserCard />
+
+      {/* Admin Hospital Limits (Developer Control) */}
+      <AdminHospitalLimitsCard />
 
       {/* Utilities Section */}
       <div className="mt-6 border border-slate-200/80 bg-white rounded-xl p-4">

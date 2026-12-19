@@ -182,7 +182,55 @@
           "$staffUserId": {
             ".read": "auth != null && (auth.uid === $staffUserId || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists())",
             ".write": "auth != null && (auth.uid === $staffUserId && !data.exists() || (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists() && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'dev')))",
-            "$other": { ".validate": "true" }
+            "prescriptions": {
+      "$hospitalId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists() || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'doctor' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "patientPrescriptions": {
+      "$hospitalId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists() || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'doctor' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "medications": {
+      "$hospitalId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "hospitalProfiles": {
+      "$hospitalId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists() || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "doctorProfiles": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "consoleCreatedUsers": {
+      ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+      ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+    },
+
+    "accountLimits": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        "maxHospitals": { ".validate": "newData.isNumber() && newData.val() >= 1" }
+      }
+    },
+
+    "$other": { ".validate": "true" }
           }
         },
         "activityLog": {
@@ -205,10 +253,106 @@
             "role": {
               ".validate": "newData.val() === 'super_admin' || newData.val() === 'admin' || newData.val() === 'doctor' || newData.val() === 'receptionist' || newData.val() === 'dev'"
             },
-            "$other": { ".validate": "true" }
+            "prescriptions": {
+      "$hospitalId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists() || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'doctor' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "patientPrescriptions": {
+      "$hospitalId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists() || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'doctor' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "medications": {
+      "$hospitalId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "hospitalProfiles": {
+      "$hospitalId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists() || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "doctorProfiles": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "consoleCreatedUsers": {
+      ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+      ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+    },
+
+    "accountLimits": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        "maxHospitals": { ".validate": "newData.isNumber() && newData.val() >= 1" }
+      }
+    },
+
+    "$other": { ".validate": "true" }
           }
         },
-        "$other": { ".validate": "true" }
+        "prescriptions": {
+      "$hospitalId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists() || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'doctor' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "patientPrescriptions": {
+      "$hospitalId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists() || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'doctor' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "medications": {
+      "$hospitalId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "hospitalProfiles": {
+      "$hospitalId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists() || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "doctorProfiles": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "consoleCreatedUsers": {
+      ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+      ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+    },
+
+    "accountLimits": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        "maxHospitals": { ".validate": "newData.isNumber() && newData.val() >= 1" }
+      }
+    },
+
+    "$other": { ".validate": "true" }
       }
     },
 
@@ -226,7 +370,55 @@
     "devConsole": {
       ".read": "auth != null",
       ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'dev'",
-      "$other": { ".validate": "true" }
+      "prescriptions": {
+      "$hospitalId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists() || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'doctor' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "patientPrescriptions": {
+      "$hospitalId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists() || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'doctor' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "medications": {
+      "$hospitalId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "hospitalProfiles": {
+      "$hospitalId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists() || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "doctorProfiles": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "consoleCreatedUsers": {
+      ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+      ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+    },
+
+    "accountLimits": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        "maxHospitals": { ".validate": "newData.isNumber() && newData.val() >= 1" }
+      }
+    },
+
+    "$other": { ".validate": "true" }
     },
 
     "pendingHospitals": {
@@ -242,6 +434,54 @@
         "hospitalId": { ".validate": "newData.isString() && newData.val().length > 0" },
         "providerName": { ".validate": "newData.isString()" },
         "addedAt": { ".validate": "newData.isString()" }
+      }
+    },
+
+    "prescriptions": {
+      "$hospitalId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists() || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'doctor' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "patientPrescriptions": {
+      "$hospitalId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists() || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'doctor' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "medications": {
+      "$hospitalId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "hospitalProfiles": {
+      "$hospitalId": {
+        ".read": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).exists() || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('hospitals').child($hospitalId).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "doctorProfiles": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('role').val() === 'super_admin' || root.child('users').child(auth.uid).child('role').val() === 'admin' || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+      }
+    },
+
+    "consoleCreatedUsers": {
+      ".read": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+      ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')"
+    },
+
+    "accountLimits": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('role').val() === 'dev' || root.child('users').child(auth.uid).child('role').val() === 'developer')",
+        "maxHospitals": { ".validate": "newData.isNumber() && newData.val() >= 1" }
       }
     },
 

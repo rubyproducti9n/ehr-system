@@ -15,6 +15,7 @@ import { writeActivityLog, buildPerformedBy } from '@/lib/services/activityLogSe
 import { formatDate } from '@/lib/utils'
 import { useToast } from '@/hooks/use-toast'
 import { PrescriptionDialog } from './PrescriptionDialog'
+import { PatientDigitalPrescriptionsSection } from './PatientDigitalPrescriptionsSection'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import {
@@ -192,6 +193,7 @@ export function PrescriptionsTab({ patientId }: PrescriptionsTabProps) {
       }
     >
       <div className='space-y-6'>
+        <PatientDigitalPrescriptionsSection patientId={patientId} />
         {/* Top Bar Row */}
         <div className='flex items-center justify-between'>
           <span className='text-sm font-medium text-muted-foreground'>

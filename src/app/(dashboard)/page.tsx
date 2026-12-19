@@ -593,14 +593,6 @@ export default function DashboardPage() {
         open={learnMoreOpen}
         onOpenChange={setLearnMoreOpen}
       />
-
-      {/* Visible Role Debug Badge for testing */}
-      <div className="fixed bottom-4 right-4 z-50 bg-black/90 text-white text-xs px-3 py-2 rounded-lg font-mono shadow-xl border border-slate-700 flex items-center gap-2">
-        <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-        <span>role: <strong>{userRole ?? 'null'}</strong></span>
-        <span className="text-slate-400">|</span>
-        <span>uid: {user?.uid?.slice(0, 8)}</span>
-      </div>
     </div>
   )
 }

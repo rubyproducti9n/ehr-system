@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, Suspense } from 'react'
 import Link from 'next/link'
-import { useSearchParams } from 'next/navigation'
+import { useSearchParams, useRouter } from 'next/navigation'
 import {
   Upload,
   Sparkles,
@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { useAppStore } from '@/store/useAppStore'
+import { isDeveloper } from '@/lib/devAccess'
 import { usePatients } from '@/hooks/usePatients'
 import { useGeminiStatus } from '@/hooks/useGeminiStatus'
 import { useReviewState } from '@/hooks/useReviewState'
@@ -863,6 +864,19 @@ function AnalyseContent() {
 }
 
 export default function AnalysePage() {
+  const currentUser = useAppStore((state) => state.currentUser)
+  const userRole = useAppStore((state) => state.userRole)
+  const router = useRouter()
+
+  useEffect(() => {
+    if (currentUser && !isDeveloper(currentUser, userRole)) {
+      router.replace('/')
+    }
+  }, [currentUser, userRole, router])
+
+  if (!currentUser) return null
+  if (!isDeveloper(currentUser, userRole)) return null
+
   return (
     <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading Document Analysis...</div>}>
       <AnalyseContent />

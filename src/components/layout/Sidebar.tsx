@@ -21,6 +21,8 @@ import {
   TerminalSquare,
   Terminal,
   ClipboardList,
+  Pill,
+  FileText,
 } from "lucide-react"
 import { useAppStore } from "@/store/useAppStore"
 import { useAuth } from "@/hooks/useAuth"
@@ -38,6 +40,7 @@ import { cn } from "@/lib/utils"
 const NAV_ITEMS = [
   { label: "Dashboard", href: "/", icon: LayoutDashboard },
   { label: "Patients", href: "/patients", icon: Users },
+  { label: "Prescriptions", href: "/prescriptions", icon: FileText },
   { label: "Analyse Document", href: "/analyse", icon: ScanSearch },
   { label: "Scheduling", href: "/scheduling", icon: Calendar },
 ]
@@ -45,6 +48,8 @@ const NAV_ITEMS = [
 const ADMIN_NAV_ITEMS = [
   { label: "Providers", href: "/providers", icon: UserCheck },
   { label: "Hospitals", href: "/facilities", icon: Building2 },
+  { label: "Hospital Profile", href: "/hospital-profile", icon: ClipboardList },
+  { label: "Medication", href: "/medications", icon: Pill },
 ]
 
 interface SidebarProps {
@@ -118,10 +123,13 @@ export function Sidebar({ mobileOpen = false, onMobileOpenChange }: SidebarProps
         {/* Navigation Links */}
         <nav className="flex-1 space-y-1 p-3 overflow-y-auto">
           {NAV_ITEMS.map((item) => {
+            if (item.href === "/prescriptions" && !['doctor', 'admin', 'super_admin', 'dev'].includes(userRole || '') && !isDeveloper(currentUser, userRole)) {
+              return null
+            }
             if (item.href === "/scheduling" && !isFeatureVisible("scheduling_module")) {
               return null
             }
-            if (item.href === "/analyse" && !isFeatureVisible("ai_document_analysis")) {
+            if (item.href === "/analyse" && (!isFeatureVisible("ai_document_analysis") || !isDeveloper(currentUser, userRole))) {
               return null
             }
 
