@@ -10,7 +10,7 @@ export type UserRole = typeof ROLES[keyof typeof ROLES]
 
 // What each role can access
 export const ROLE_PERMISSIONS = {
-  canViewStaff: ['super_admin', 'admin', 'doctor', 'receptionist', 'dev'],
+  canViewStaff: ['super_admin', 'admin', 'receptionist', 'dev'],
   canManageStaff: ['super_admin', 'admin', 'dev'],
   canModifyStaff: ['super_admin', 'dev'],
   canManageProviders: ['super_admin', 'dev'],

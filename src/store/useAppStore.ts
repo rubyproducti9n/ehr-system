@@ -13,6 +13,9 @@ interface AppStore {
   setHospitalName: (name: string | null) => void
   userRole: AppUser['role'] | null
   setUserRole: (role: AppUser['role'] | null) => void
+  realRole: AppUser['role'] | null
+  previewRole: AppUser['role'] | null
+  setPreviewRole: (role: AppUser['role'] | null) => void
   selectedPatientId: string | null
   setSelectedPatientId: (id: string | null) => void
   globalSearchQuery: string
@@ -51,7 +54,18 @@ export const useAppStore = create<AppStore>()(
       hospitalName: null,
       setHospitalName: (name) => set({ hospitalName: name }),
       userRole: null,
-      setUserRole: (role) => set({ userRole: role }),
+      realRole: null,
+      previewRole: null,
+      setUserRole: (role) =>
+        set((state) => ({
+          realRole: role,
+          userRole: state.previewRole ?? role,
+        })),
+      setPreviewRole: (role) =>
+        set((state) => ({
+          previewRole: role,
+          userRole: role ?? state.realRole,
+        })),
       selectedPatientId: null,
       setSelectedPatientId: (id) => set({ selectedPatientId: id }),
       globalSearchQuery: "",
@@ -101,6 +115,8 @@ export const useAppStore = create<AppStore>()(
           hospitalCode: null,
           hospitalName: null,
           userRole: null,
+          realRole: null,
+          previewRole: null,
           selectedPatientId: null,
           globalSearchQuery: '',
           appSettings: null,

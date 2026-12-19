@@ -37,6 +37,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { LearnMoreFeaturesDialog } from '@/components/shared/LearnMoreFeaturesDialog'
+import { HospitalProfileReminder } from '@/components/shared/HospitalProfileReminder'
+import PublicHomePage from '@/app/home/page'
 import { useBilling } from '@/context/BillingContext'
 import { TrialWarningCard } from '@/components/billing/TrialWarningCard'
 
@@ -126,58 +128,16 @@ export default function DashboardPage() {
     return list.slice(0, 5)
   }, [appointments])
 
-  if (!authLoading && !user) {
+  if (authLoading) {
     return (
-      <div className="w-full max-w-md mx-auto">
-        <Card className="shadow-xl border-slate-200">
-          <CardHeader className="text-center space-y-2">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-md mb-2">
-              <Activity className="h-7 w-7" />
-            </div>
-            <CardTitle className="text-3xl font-bold tracking-tight text-slate-900 font-lato">
-              My Aarogyam
-            </CardTitle>
-            <CardDescription className="text-base text-slate-600">
-              Next-Generation Hospital Operating System
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4 pt-4">
-            <Button
-              asChild
-              size="lg"
-              className="w-full flex items-center justify-center gap-2 font-medium"
-            >
-              <Link href="/register/hospital">
-                <Building2 className="h-4 w-4" />
-                Register Your Hospital
-              </Link>
-            </Button>
-            <Button
-              asChild
-              size="lg"
-              variant="outline"
-              className="w-full flex items-center justify-center gap-2 font-medium border-slate-300 hover:bg-slate-50"
-            >
-              <Link href="/register/staff">
-                <UserPlus className="h-4 w-4" />
-                Join as Staff
-              </Link>
-            </Button>
-            <Button
-              asChild
-              size="lg"
-              variant="secondary"
-              className="w-full flex items-center justify-center gap-2 font-medium bg-slate-100 hover:bg-slate-200 text-slate-900"
-            >
-              <Link href="/login">
-                <LogIn className="h-4 w-4" />
-                Sign In
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
+      <div className="fixed inset-0 bg-background flex items-center justify-center">
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
       </div>
     )
+  }
+
+  if (!user) {
+    return <PublicHomePage />
   }
 
   const roleLabels: Record<string, string> = {
@@ -189,6 +149,7 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-8">
+      <HospitalProfileReminder />
       {billing.isTrialExpiringSoon && !isSuperAdmin && billing.trialEndDate && hospitalId && (
         <TrialWarningCard
           hospitalId={hospitalId}

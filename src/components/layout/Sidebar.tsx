@@ -48,7 +48,6 @@ const NAV_ITEMS = [
 const ADMIN_NAV_ITEMS = [
   { label: "Providers", href: "/providers", icon: UserCheck },
   { label: "Hospitals", href: "/facilities", icon: Building2 },
-  { label: "Hospital Profile", href: "/hospital-profile", icon: ClipboardList },
   { label: "Medication", href: "/medications", icon: Pill },
 ]
 
@@ -62,6 +61,8 @@ export function Sidebar({ mobileOpen = false, onMobileOpenChange }: SidebarProps
   const router = useRouter()
   const currentUser = useAppStore((state) => state.currentUser)
   const userRole = useAppStore((state) => state.userRole)
+  const previewRole = useAppStore((state) => state.previewRole)
+  const isEffectiveDev = !previewRole && isDeveloper(currentUser, userRole)
   const hospitalName = useAppStore((state) => state.hospitalName)
   const clearSession = useAppStore((state) => state.clearSession)
   const isFeatureVisible = useAppStore((state) => state.isFeatureVisible)
@@ -129,7 +130,7 @@ export function Sidebar({ mobileOpen = false, onMobileOpenChange }: SidebarProps
             if (item.href === "/scheduling" && !isFeatureVisible("scheduling_module")) {
               return null
             }
-            if (item.href === "/analyse" && (!isFeatureVisible("ai_document_analysis") || !isDeveloper(currentUser, userRole))) {
+            if (item.href === "/analyse" && (!isFeatureVisible("ai_document_analysis") || !isEffectiveDev)) {
               return null
             }
 
@@ -288,245 +289,6 @@ export function Sidebar({ mobileOpen = false, onMobileOpenChange }: SidebarProps
             return <React.Fragment key="/activity">{linkContent}</React.Fragment>
           })()}
 
-          {/* Developer links */}
-          {isDeveloper(currentUser?.email, userRole) && (
-            <>
-              <Separator className="my-2" />
-              {collapsed ? (
-                <>
-                  {isFeatureVisible('local_ai_extraction') && (
-                    <div className="flex justify-center">
-                      <Tooltip content="Dev Sandbox" side="right">
-                        <Link
-                          href="/dev"
-                          onClick={() => {
-                            if (onMobileOpenChange) onMobileOpenChange(false)
-                          }}
-                          className={cn(
-                            "flex h-10 w-10 items-center justify-center rounded-md text-sm font-medium transition-colors mx-auto cursor-pointer",
-                            "text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40",
-                            (pathname === "/dev" || pathname === "/dev/ai-docs") &&
-                              "bg-amber-100 dark:bg-amber-900/40"
-                          )}
-                        >
-                          <Wrench className="h-4 w-4 shrink-0" />
-                        </Link>
-                      </Tooltip>
-                    </div>
-                  )}
-                  <div className="flex justify-center mt-1">
-                    <Tooltip content="Corrections" side="right">
-                      <Link
-                        href="/dev/corrections"
-                        onClick={() => {
-                          if (onMobileOpenChange) onMobileOpenChange(false)
-                        }}
-                        className={cn(
-                          "flex h-10 w-10 items-center justify-center rounded-md text-sm font-medium transition-colors mx-auto cursor-pointer",
-                          "text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40",
-                          pathname === "/dev/corrections" &&
-                            "bg-amber-100 dark:bg-amber-900/40"
-                        )}
-                      >
-                        <Activity className="h-4 w-4 shrink-0" />
-                      </Link>
-                    </Tooltip>
-                  </div>
-                  {isFeatureVisible('gemini_online_extraction') && (
-                    <div className="flex justify-center mt-1">
-                      <Tooltip content="Gemini Extract" side="right">
-                        <Link
-                          href="/dev/gemini"
-                          onClick={() => {
-                            if (onMobileOpenChange) onMobileOpenChange(false)
-                          }}
-                          className={cn(
-                            "flex h-10 w-10 items-center justify-center rounded-md text-sm font-medium transition-colors mx-auto cursor-pointer",
-                            "text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40",
-                            pathname === "/dev/gemini" &&
-                              "bg-amber-100 dark:bg-amber-900/40"
-                          )}
-                        >
-                          <Sparkles className="h-4 w-4 shrink-0" />
-                        </Link>
-                      </Tooltip>
-                    </div>
-                  )}
-                  <div className="flex justify-center mt-1">
-                    <Tooltip content="Developer Console" side="right">
-                      <Link
-                        href="/console"
-                        onClick={() => {
-                          if (onMobileOpenChange) onMobileOpenChange(false)
-                        }}
-                        className={cn(
-                          "flex h-10 w-10 items-center justify-center rounded-md text-sm font-medium transition-colors mx-auto cursor-pointer",
-                          "text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40",
-                          pathname.startsWith("/console") &&
-                            "bg-indigo-100 dark:bg-indigo-900/40"
-                        )}
-                      >
-                        <TerminalSquare className="h-4 w-4 shrink-0" />
-                      </Link>
-                    </Tooltip>
-                  </div>
-                </>
-              ) : (
-                <>
-                  {isFeatureVisible('local_ai_extraction') && (
-                    <Link
-                      href="/dev"
-                      onClick={() => {
-                        if (onMobileOpenChange) onMobileOpenChange(false)
-                      }}
-                      className={cn(
-                        "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors cursor-pointer",
-                        "text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40",
-                        (pathname === "/dev" || pathname === "/dev/ai-docs") &&
-                          "bg-amber-100 dark:bg-amber-900/40"
-                      )}
-                    >
-                      <Wrench className="h-4 w-4 shrink-0" />
-                      <span>Dev Sandbox</span>
-                    </Link>
-                  )}
-                  <Link
-                    href="/dev/corrections"
-                    onClick={() => {
-                      if (onMobileOpenChange) onMobileOpenChange(false)
-                    }}
-                    className={cn(
-                      "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors cursor-pointer",
-                      "text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40",
-                      pathname === "/dev/corrections" &&
-                        "bg-amber-100 dark:bg-amber-900/40"
-                    )}
-                  >
-                    <Activity className="h-4 w-4 shrink-0" />
-                    <span>Corrections</span>
-                  </Link>
-                  {isFeatureVisible('gemini_online_extraction') && (
-                    <Link
-                      href="/dev/gemini"
-                      onClick={() => {
-                        if (onMobileOpenChange) onMobileOpenChange(false)
-                      }}
-                      className={cn(
-                        "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors cursor-pointer",
-                        "text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40",
-                        pathname === "/dev/gemini" &&
-                          "bg-amber-100 dark:bg-amber-900/40"
-                      )}
-                    >
-                      <Sparkles className="h-4 w-4 shrink-0" />
-                      <span>Gemini Extract</span>
-                    </Link>
-                  )}
-                  <Link
-                    href="/console"
-                    onClick={() => {
-                      if (onMobileOpenChange) onMobileOpenChange(false)
-                    }}
-                    className={cn(
-                      "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors cursor-pointer",
-                      "text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40",
-                      pathname.startsWith("/console") &&
-                        "bg-indigo-100 dark:bg-indigo-900/40"
-                    )}
-                  >
-                    <TerminalSquare className="h-4 w-4 shrink-0" />
-                    <span>Developer Console</span>
-                  </Link>
-                </>
-              )}
-            </>
-          )}
-
-          {/* Dev Console: only visible to developer */}
-          {((userRole as string) === 'developer' || (userRole as string) === 'dev' || isDeveloper(currentUser?.email, userRole)) && (
-            <>
-              <Separator className="my-2" />
-              {collapsed ? (
-                <div className="flex justify-center">
-                  <Tooltip content="Dev Console" side="right">
-                    <Link
-                      href="/dev-console"
-                      onClick={() => {
-                        if (onMobileOpenChange) onMobileOpenChange(false)
-                      }}
-                      className={cn(
-                        "flex h-10 w-10 items-center justify-center rounded-md text-sm font-medium transition-colors mx-auto cursor-pointer",
-                        "text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40",
-                        pathname === "/dev-console" &&
-                          "bg-emerald-100 dark:bg-emerald-900/40"
-                      )}
-                    >
-                      <Terminal className="h-4 w-4 shrink-0" />
-                    </Link>
-                  </Tooltip>
-                </div>
-              ) : (
-                <Link
-                  href="/dev-console"
-                  onClick={() => {
-                    if (onMobileOpenChange) onMobileOpenChange(false)
-                  }}
-                  className={cn(
-                    "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors cursor-pointer",
-                    "text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40",
-                    pathname === "/dev-console" &&
-                      "bg-emerald-100 dark:bg-emerald-900/40"
-                  )}
-                >
-                  <Terminal className="h-4 w-4 shrink-0" />
-                  <span>Dev Console</span>
-                </Link>
-              )}
-            </>
-          )}
-
-          {/* Settings Link - restricted to canManageSettings */}
-          {hasPermission(userRole, "canManageSettings") && (
-            <>
-              <Separator className="my-2" />
-              {collapsed ? (
-                <div className="flex justify-center">
-                  <Tooltip content="Settings" side="right">
-                    <Link
-                      href="/settings"
-                      onClick={() => {
-                        if (onMobileOpenChange) onMobileOpenChange(false)
-                      }}
-                      className={cn(
-                        "flex h-10 w-10 items-center justify-center rounded-md text-sm font-medium transition-colors mx-auto cursor-pointer",
-                        pathname === "/settings"
-                          ? "bg-primary text-primary-foreground"
-                          : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                      )}
-                    >
-                      <Settings className="h-4 w-4 shrink-0" />
-                    </Link>
-                  </Tooltip>
-                </div>
-              ) : (
-                <Link
-                  href="/settings"
-                  onClick={() => {
-                    if (onMobileOpenChange) onMobileOpenChange(false)
-                  }}
-                  className={cn(
-                    "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors cursor-pointer",
-                    pathname === "/settings"
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                  )}
-                >
-                  <Settings className="h-4 w-4 shrink-0" />
-                  <span>Settings</span>
-                </Link>
-              )}
-            </>
-          )}
         </nav>
 
         {/* Bottom Profile & Sign Out */}

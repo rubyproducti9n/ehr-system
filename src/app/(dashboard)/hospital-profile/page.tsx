@@ -270,7 +270,7 @@ export default function HospitalProfilePage() {
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Hospital Profile / Prescription Settings</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
         <p className="text-sm text-muted-foreground">
           Configure your hospital header, timings, and doctor details auto-injected into digital prescriptions.
         </p>

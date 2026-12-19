@@ -3,8 +3,9 @@
 import React, { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { Bell, Search, Menu, TerminalSquare } from "lucide-react"
+import { Bell, Search, Menu, TerminalSquare, Stethoscope, Settings } from "lucide-react"
 import { useAppStore } from "@/store/useAppStore"
+import { isDeveloper } from "@/lib/devAccess"
 import { useAuth } from "@/hooks/useAuth"
 import { logoutUser } from "@/lib/services/authService"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -55,6 +56,10 @@ export function Header({ onMenuClick }: HeaderProps) {
   const currentUser = useAppStore((state) => state.currentUser)
   const hospitalName = useAppStore((state) => state.hospitalName)
   const userRole = useAppStore((state) => state.userRole)
+  const realRole = useAppStore((state) => state.realRole)
+  const previewRole = useAppStore((state) => state.previewRole)
+  const setPreviewRole = useAppStore((state) => state.setPreviewRole)
+  const isDevUser = isDeveloper(currentUser, realRole ?? userRole)
   const clearSession = useAppStore((state) => state.clearSession)
   const sidebarCollapsed = useAppStore((state) => state.sidebarCollapsed)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -148,6 +153,17 @@ export function Header({ onMenuClick }: HeaderProps) {
 
       {/* Right: Notifications & Profile Dropdown */}
       <div className="flex items-center gap-2 sm:gap-3">
+        {isDevUser && (
+          <Button
+            variant={previewRole === "doctor" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setPreviewRole(previewRole === "doctor" ? null : "doctor")}
+            className="hidden sm:inline-flex gap-1.5 h-8 text-xs"
+          >
+            <Stethoscope className="h-3.5 w-3.5" />
+            {previewRole === "doctor" ? "Exit Doctor View" : "View as Doctor"}
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="icon"
@@ -194,7 +210,16 @@ export function Header({ onMenuClick }: HeaderProps) {
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator className="my-1.5" />
-            {userRole === 'dev' && (
+            <DropdownMenuItem asChild className="rounded-lg px-2.5 py-2">
+              <Link
+                href="/settings"
+                className="flex items-center gap-2.5 cursor-pointer font-medium text-slate-700 dark:text-slate-200"
+              >
+                <Settings className="h-4 w-4 text-muted-foreground shrink-0" />
+                <span>Settings</span>
+              </Link>
+            </DropdownMenuItem>
+            {isDevUser && (
               <>
                 <DropdownMenuItem asChild className="rounded-lg px-2.5 py-2">
                   <Link
@@ -205,9 +230,9 @@ export function Header({ onMenuClick }: HeaderProps) {
                     <span>Developer Console</span>
                   </Link>
                 </DropdownMenuItem>
-                <DropdownMenuSeparator className="my-1.5" />
               </>
             )}
+            <DropdownMenuSeparator className="my-1.5" />
             <DropdownMenuItem
               onClick={handleSignOut}
               className="text-destructive focus:text-destructive cursor-pointer rounded-lg px-2.5 py-2 font-medium"

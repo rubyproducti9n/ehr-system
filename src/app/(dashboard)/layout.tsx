@@ -16,6 +16,7 @@ import { db, auth } from "@/lib/firebase"
 import { signOut } from "firebase/auth"
 import { Loader2 } from "lucide-react"
 import { migrateUserStructureIfNeeded } from "@/lib/services/authService"
+import { isDeveloper } from "@/lib/devAccess"
 import { useBillingStatus } from "@/hooks/useBillingStatus"
 import { SuspendOverlay } from "@/components/billing/SuspendOverlay"
 import { TrialExpiryDialog } from "@/components/billing/TrialExpiryDialog"
@@ -70,6 +71,8 @@ export default function DashboardLayout({
   const setHospitalCode = useAppStore((state) => state.setHospitalCode)
   const setHospitalName = useAppStore((state) => state.setHospitalName)
   const userRole = useAppStore((state) => state.userRole)
+  const previewRole = useAppStore((state) => state.previewRole)
+  const setPreviewRole = useAppStore((state) => state.setPreviewRole)
   const setUserRole = useAppStore((state) => state.setUserRole)
   const setAvailableHospitals = useAppStore((state) => state.setAvailableHospitals)
   const isHospitalSwitching = useAppStore((state) => state.isHospitalSwitching)
@@ -121,6 +124,15 @@ export default function DashboardLayout({
 
       const activeHospitalId = userData.activeHospitalId
       if (!activeHospitalId) {
+        const devUser = isDeveloper(userData.email || currentUser.email, userData.role)
+        if (devUser) {
+          setHospitalId(null)
+          setHospitalCode(null)
+          setUserRole(userData.role || 'dev')
+          setAvailableHospitals([])
+          setIsRehydrating(false)
+          return
+        }
         await signOut(auth)
         return
       }
@@ -189,9 +201,7 @@ export default function DashboardLayout({
     return (
       <BillingProvider value={billingValue}>
         <QueryClientProvider client={queryClient}>
-          <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50 p-4">
-            <ErrorBoundary>{children}</ErrorBoundary>
-          </div>
+          <ErrorBoundary>{children}</ErrorBoundary>
           <Toaster />
         </QueryClientProvider>
       </BillingProvider>
@@ -242,6 +252,20 @@ export default function DashboardLayout({
               sidebarCollapsed ? "lg:pl-16" : "lg:pl-60"
             )}
           >
+            {previewRole === 'doctor' && (
+              <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-6 py-2 flex items-center justify-between text-xs text-amber-900">
+                <span>
+                  <strong>Previewing as Doctor</strong> — UI permissions and navigation reflect the Doctor POV.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setPreviewRole(null)}
+                  className="font-semibold underline hover:text-amber-950"
+                >
+                  Exit Preview
+                </button>
+              </div>
+            )}
             <div className="p-4 sm:p-6">
               <ErrorBoundary>{children}</ErrorBoundary>
             </div>

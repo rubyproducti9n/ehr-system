@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { ChevronsUpDown, Check, Building2, Loader2, Plus } from 'lucide-react'
 import { useAppStore } from '@/store/useAppStore'
 import { useAvailableHospitals } from '@/hooks/useAvailableHospitals'
+import { useAllHospitals } from '@/hooks/useAllHospitals'
 import { switchHospital } from '@/lib/services/authService'
 import { get, ref } from 'firebase/database'
 import { db } from '@/lib/firebase'
@@ -33,6 +34,7 @@ export function HospitalSwitcher({ collapsed = false }: HospitalSwitcherProps) {
     hospitalCode,
     currentUser,
     userRole,
+    realRole,
     setHospitalId,
     setHospitalCode,
     setHospitalName,
@@ -42,10 +44,21 @@ export function HospitalSwitcher({ collapsed = false }: HospitalSwitcherProps) {
     setIsHospitalSwitching,
   } = useAppStore()
 
-  const { hospitals, loading } = useAvailableHospitals()
+  const isDevUser = isDeveloper(currentUser, realRole ?? userRole)
+  const { hospitals: userHospitals, loading: userHospitalsLoading } = useAvailableHospitals()
+  const { hospitals: allHospitals, loading: allHospitalsLoading } = useAllHospitals()
   const [isSwitching, setIsSwitching] = useState(false)
 
-  const canAddHospital = userRole === 'super_admin' || isDeveloper(currentUser, userRole)
+  const hospitals = isDevUser
+    ? allHospitals.map((h) => ({
+        hospitalId: h.id,
+        name: h.name,
+        hospitalCode: h.hospitalCode,
+      }))
+    : userHospitals
+  const loading = isDevUser ? allHospitalsLoading : userHospitalsLoading
+
+  const canAddHospital = userRole === 'super_admin' || isDevUser
 
   const handleSwitch = async (targetHospitalId: string) => {
     if (targetHospitalId === hospitalId || isSwitching) return
@@ -54,28 +67,33 @@ export function HospitalSwitcher({ collapsed = false }: HospitalSwitcherProps) {
     setIsHospitalSwitching(true)
 
     try {
-      // Find the role for this hospital
       const targetHospital = availableHospitals.find((h) => h.hospitalId === targetHospitalId)
-      const targetRole = (targetHospital?.role as AppUser['role']) ?? 'doctor'
-      const targetCode = targetHospital?.hospitalCode ?? ''
+      const listedHospital = hospitals.find((h) => h.hospitalId === targetHospitalId)
+      const targetRole = isDevUser
+        ? ((realRole ?? userRole ?? 'dev') as AppUser['role'])
+        : ((targetHospital?.role as AppUser['role']) ?? 'doctor')
+      const targetCode = targetHospital?.hospitalCode ?? listedHospital?.hospitalCode ?? ''
 
-      // Update Firebase activeHospitalId
-      if (currentUser?.uid) {
+      // Update Firebase activeHospitalId only for non-dev or assigned hospitals
+      if (currentUser?.uid && (!isDevUser || targetHospital)) {
         await switchHospital(currentUser.uid, targetHospitalId, targetCode)
       }
 
       // Fetch new hospital name
       const nameSnap = await get(ref(db, `hospitals/${targetHospitalId}/profile/name`))
-      const newName = nameSnap.val() ?? 'Hospital'
+      const newName = nameSnap.val() ?? listedHospital?.name ?? 'Hospital'
 
       // Update Zustand — all hooks re-subscribe automatically
       setHospitalId(targetHospitalId)
       setHospitalCode(targetCode)
       setHospitalName(newName)
-      setUserRole(targetRole)
+      if (!isDevUser) {
+        setUserRole(targetRole)
+      }
 
       // Clear app settings so they reload for new hospital
       setAppSettings(null)
+      router.refresh()
     } catch (err) {
       console.error('Failed to switch hospital:', err)
     } finally {
@@ -97,8 +115,8 @@ export function HospitalSwitcher({ collapsed = false }: HospitalSwitcherProps) {
     )
   }
 
-  // Only show switcher when user has multiple hospitals
-  if (!availableHospitals || availableHospitals.length <= 1) {
+  // Only show switcher when user has multiple hospitals (always show for Developers)
+  if (!isDevUser && (!availableHospitals || availableHospitals.length <= 1)) {
     // Show hospital name only — no dropdown trigger
     return (
       <div className="px-3 py-2 flex items-center justify-between gap-2">

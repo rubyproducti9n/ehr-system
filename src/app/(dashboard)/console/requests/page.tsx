@@ -311,18 +311,12 @@ export default function DevConsolePage() {
   }
 
   return (
-    <div className="container max-w-6xl mx-auto py-6 px-4 space-y-6">
+    <div className="w-full py-5 px-4 sm:px-6 space-y-5">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b">
-        <div>
-          <div className="flex items-center gap-2">
-            <Terminal className="h-6 w-6 text-primary" />
-            <h1 className="text-2xl font-bold tracking-tight">Developer Console</h1>
-          </div>
-          <p className="text-sm text-muted-foreground mt-1">
-            Review hospital registrations and manage tenant billing access.
-          </p>
-        </div>
+        <p className="text-sm text-muted-foreground">
+          Review hospital registrations and manage tenant billing access.
+        </p>
         <div>
           <Badge
             variant={pendingList.length > 0 ? 'default' : 'outline'}

@@ -10,12 +10,13 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { CheckCircle2, Building2, ArrowRight, ArrowLeft, Loader2 } from 'lucide-react'
+import { CheckCircle2, Building2, ArrowRight, ArrowLeft, Loader2, Check, Copy } from 'lucide-react'
 
 export default function RegisterHospitalPage() {
   const [step, setStep] = useState<1 | 2 | 3>(1)
   const [submitting, setSubmitting] = useState(false)
   const [submittedRefKey, setSubmittedRefKey] = useState<string | null>(null)
+  const [copiedRef, setCopiedRef] = useState(false)
 
   // Step 1: Hospital Details
   const [hospitalName, setHospitalName] = useState('')
@@ -133,6 +134,13 @@ export default function RegisterHospitalPage() {
 
   // Full-page success state
   if (submittedRefKey) {
+    const shortRefId = submittedRefKey.replace(/-/g, '').slice(0, 6)
+    const handleCopyRef = async () => {
+      await navigator.clipboard.writeText(shortRefId)
+      setCopiedRef(true)
+      setTimeout(() => setCopiedRef(false), 2000)
+    }
+
     return (
       <div className="w-full max-w-xl mx-auto py-12 px-4">
         <Card className="text-center p-8 sm:p-12 shadow-lg border-emerald-100">
@@ -148,9 +156,21 @@ export default function RegisterHospitalPage() {
             Your hospital registration request has been received. Our team will review and contact you within 2–3 business days.
           </CardDescription>
 
-          <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 max-w-sm mx-auto mb-8 text-left">
-            <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold">Reference ID</p>
-            <p className="font-mono text-sm font-semibold text-slate-800 break-all">{submittedRefKey}</p>
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 max-w-sm mx-auto mb-8 flex items-center justify-between gap-3 text-left">
+            <div>
+              <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold">Reference ID</p>
+              <p className="font-mono text-sm font-semibold text-slate-800 break-all">{shortRefId}</p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleCopyRef}
+              className="gap-1.5 shrink-0 h-8 text-xs"
+            >
+              {copiedRef ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+              {copiedRef ? 'Copied' : 'Copy'}
+            </Button>
           </div>
 
           <div className="pt-2">

@@ -49,6 +49,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { BillingStatusCard } from '@/components/billing/BillingStatusCard'
+import HospitalProfilePage from '@/app/(dashboard)/hospital-profile/page'
 import {
   Dialog,
   DialogContent,
@@ -724,12 +725,50 @@ export default function SettingsPage() {
   const localGpuText = hardwareInfo?.gpu_name ? `${hardwareInfo.gpu_name}${hardwareInfo?.gpu_vram_gb ? ` (${hardwareInfo.gpu_vram_gb} GB VRAM)` : ''}` : null
   const localHardwareSummary = [localCpuText, localRamText, localGpuText].filter(Boolean).join(' • ')
 
+  const previewRole = useAppStore((state) => state.previewRole)
+  const isStrictDev = !previewRole && isDeveloper(currentUser, userRole)
+  const isSuperAdminRole = userRole === 'super_admin'
+
+  if (!isStrictDev) {
+    if (isSuperAdminRole) {
+      return (
+        <div className="max-w-4xl space-y-6">
+          <HospitalProfilePage />
+        </div>
+      )
+    }
+    return (
+      <div className="max-w-4xl space-y-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            Hospital Profile
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            View-only hospital details. Only a Super Admin can modify the hospital profile.
+          </p>
+        </div>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Building2 className="h-5 w-5 text-primary" />
+              {hospitalName || 'Hospital'}
+            </CardTitle>
+            <CardDescription>
+              Hospital Code: {hospitalCode || '—'}
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6 max-w-4xl">
+      <HospitalProfilePage />
       {/* Page Header */}
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          Settings
+          Miscellaneous
         </h1>
         <p className="text-sm text-muted-foreground">
           Application configuration and preferences.
@@ -745,123 +784,6 @@ export default function SettingsPage() {
       ) : (
         <div className="space-y-6">
           {/* Section 0: Hospital Profile Card */}
-          <Card>
-            <CardHeader className="border-b pb-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Building2 className="h-5 w-5 text-primary" />
-                  <CardTitle className="text-base font-semibold">
-                    Hospital Profile
-                  </CardTitle>
-                </div>
-                {userRole === 'super_admin' && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleOpenEditDialog}
-                    className="h-8 gap-1.5 text-xs font-semibold"
-                  >
-                    <Edit className="h-3.5 w-3.5" />
-                    Edit Hospital Info
-                  </Button>
-                )}
-              </div>
-              <CardDescription className="text-xs text-muted-foreground">
-                Organization details and administrative registration code.
-              </CardDescription>
-            </CardHeader>
-
-            <CardContent className="pt-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                {/* Hospital Name */}
-                <div className="space-y-1 rounded-lg border bg-muted/20 p-3">
-                  <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider block">
-                    Hospital Name
-                  </span>
-                  <p className="text-sm font-semibold text-foreground">
-                    {profile?.name || hospitalName || '—'}
-                  </p>
-                </div>
-
-                {/* Hospital Code - Super Admin / Dev only */}
-                {(userRole === 'super_admin' || userRole === 'dev') && (
-                  <div className="space-y-1 rounded-lg border bg-muted/20 p-3 flex items-center justify-between">
-                    <div>
-                      <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider block">
-                        Hospital Code
-                      </span>
-                      <p className="font-mono text-sm font-bold text-primary">
-                        {hospitalCode || profile?.hospitalCode || '—'}
-                      </p>
-                    </div>
-                    {(hospitalCode || profile?.hospitalCode) && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={handleCopyCode}
-                        className="h-7 px-2 text-xs gap-1"
-                      >
-                        {copiedCode ? (
-                          <>
-                            <Check className="h-3.5 w-3.5 text-emerald-600" /> Copied
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5" /> Copy
-                          </>
-                        )}
-                      </Button>
-                    )}
-                  </div>
-                )}
-
-                {/* Address */}
-                <div className="space-y-1 rounded-lg border bg-muted/20 p-3">
-                  <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider block">
-                    Address
-                  </span>
-                  <p className="text-xs text-foreground font-medium">
-                    {profile?.address || '—'}
-                  </p>
-                </div>
-
-                {/* Phone */}
-                <div className="space-y-1 rounded-lg border bg-muted/20 p-3">
-                  <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider block">
-                    Phone
-                  </span>
-                  <p className="text-xs text-foreground font-medium font-mono">
-                    {profile?.phone || '—'}
-                  </p>
-                </div>
-
-                {/* Email */}
-                <div className="space-y-1 rounded-lg border bg-muted/20 p-3">
-                  <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider block">
-                    Hospital Email
-                  </span>
-                  <p className="text-xs text-foreground font-medium font-mono">
-                    {profile?.email || '—'}
-                  </p>
-                </div>
-
-                {/* Registered Date */}
-                <div className="space-y-1 rounded-lg border bg-muted/20 p-3">
-                  <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider block">
-                    Registered
-                  </span>
-                  <p className="text-xs text-foreground font-medium">
-                    {profile?.createdAt ? formatDate(profile.createdAt) : '—'}
-                  </p>
-                </div>
-              </div>
-
-              <p className="text-xs text-muted-foreground pt-4 border-t mt-4">
-                This information was used to create your default hospital entry. Edit the hospital entry from the Hospitals page to update location details.
-              </p>
-            </CardContent>
-          </Card>
-
           {/* Section 1: Document Storage Location */}
           <Card>
             <CardHeader className="border-b pb-4">
