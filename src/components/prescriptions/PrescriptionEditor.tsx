@@ -232,11 +232,12 @@ export function PrescriptionEditor({ prescriptionId, initialPatientId }: Prescri
     if (!q) return patients.slice(0, 15)
     return patients
       .filter((p) => {
-        const full = `${p.firstName || ''} ${p.lastName || ''}`.toLowerCase()
+        const full = (p.name || '').toLowerCase()
+        const phone = String((p as any).phone || '').toLowerCase()
         return (
           full.includes(q) ||
           (p.id || '').toLowerCase().includes(q) ||
-          (p.phone || '').toLowerCase().includes(q)
+          phone.includes(q)
         )
       })
       .slice(0, 15)
@@ -439,10 +440,8 @@ export function PrescriptionEditor({ prescriptionId, initialPatientId }: Prescri
                       onClick={() => selectPatient(p)}
                       className="w-full text-left px-3 py-2 text-sm hover:bg-muted flex items-center justify-between"
                     >
-                      <span>
-                        {p.firstName} {p.lastName}
-                      </span>
-                      <span className="text-xs text-muted-foreground">{p.phone || p.id}</span>
+                      <span>{p.name || p.id}</span>
+                      <span className="text-xs text-muted-foreground">{(p as any).phone || p.id}</span>
                     </button>
                   ))}
                   <button
