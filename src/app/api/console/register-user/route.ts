@@ -2,6 +2,9 @@ import { NextResponse } from 'next/server'
 import { adminAuth, adminDb } from '@/lib/firebase-admin'
 import { isDeveloper } from '@/lib/devAccess'
 
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
 export async function POST(request: Request) {
   try {
     if (!adminAuth || !adminDb) {
