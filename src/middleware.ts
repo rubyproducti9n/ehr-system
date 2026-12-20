@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 
-const PUBLIC_PATHS = ['/', '/home', '/login', '/register-hospital', '/register/hospital', '/register/staff']
+const PUBLIC_PATHS = ['/', '/home', '/styleguide', '/loader-preview', '/login', '/register-hospital', '/register/hospital', '/register/staff']
 const AUTH_ONLY_PATHS = ['/dev', '/settings']
 
 export function middleware(req: NextRequest) {

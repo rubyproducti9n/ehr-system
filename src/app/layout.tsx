@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import localFont from 'next/font/local'
-import { Lato } from 'next/font/google'
+import { Lato, Fraunces, Instrument_Sans, IBM_Plex_Mono } from 'next/font/google'
 import { Suspense } from 'react'
 import { TopProgressBar } from '@/components/layout/TopProgressBar'
 import './globals.css'
@@ -21,6 +21,24 @@ const lato = Lato({
   variable: '--font-lato',
   display: 'swap',
 })
+const fraunces = Fraunces({
+  subsets: ['latin'],
+  axes: ['opsz', 'SOFT'],
+  variable: '--font-fraunces',
+  display: 'swap',
+})
+const instrumentSans = Instrument_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-instrument-sans',
+  display: 'swap',
+})
+const ibmPlexMono = IBM_Plex_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500'],
+  variable: '--font-ibm-plex-mono',
+  display: 'swap',
+})
 
 export const metadata: Metadata = {
   title: 'My Aarogyam',
@@ -35,7 +53,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${geistSans.variable} ${geistMono.variable} ${lato.variable} antialiased min-h-screen font-sans`}
+        className={`${geistSans.variable} ${geistMono.variable} ${lato.variable} ${fraunces.variable} ${instrumentSans.variable} ${ibmPlexMono.variable} antialiased min-h-screen font-sans`}
       >
         <Suspense fallback={null}>
           <TopProgressBar />

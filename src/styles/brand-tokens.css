@@ -1,0 +1,131 @@
+/* My Aarogyam — Editorial Clinical Design System Tokens */
+
+:root {
+  /* Palette */
+  --paper: #F7F4EE;
+  --paper-2: #EFEAE0;
+  --surface: #FFFFFF;
+  --ink: #10231F;
+  --ink-2: #4A5A55;
+  --ink-3: #7B8884;
+  --cypress: #0F3D3A;
+  --cypress-hover: #0B2F2D;
+  --sage: #DCE8E1;
+  --brass: #B58A3E;
+  --brass-text: #8A6425;
+  --line: #D9D3C5;
+  --success: #2F7D5B;
+  --danger: #B3402F;
+
+  /* Typography */
+  --font-display: var(--font-fraunces), "Fraunces", Georgia, serif;
+  --font-text: var(--font-instrument-sans), "Instrument Sans", system-ui, sans-serif;
+  --font-data: var(--font-ibm-plex-mono), "IBM Plex Mono", ui-monospace, monospace;
+
+  /* Radius */
+  --radius-control: 6px;
+  --radius-card: 12px;
+
+  /* Elevation (single soft shadow, no glow) */
+  --shadow-soft: 0 1px 2px rgba(16, 35, 31, 0.06), 0 8px 24px rgba(16, 35, 31, 0.06);
+
+  /* Motion */
+  --transition-fast: 160ms ease-out;
+}
+
+.brand-root {
+  background-color: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 1.0625rem;
+  line-height: 1.65;
+}
+
+.brand-root h1,
+.brand-root h2,
+.brand-root h3,
+.brand-display {
+  font-family: var(--font-display);
+  font-weight: 450;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.brand-root h1 {
+  font-size: clamp(2.75rem, 5.5vw, 5rem);
+  line-height: 1.02;
+}
+
+.brand-root h2 {
+  font-size: clamp(2rem, 3.6vw, 3.25rem);
+  line-height: 1.08;
+}
+
+.brand-root h3 {
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.brand-root p {
+  max-width: 66ch;
+  text-wrap: pretty;
+}
+
+.brand-small {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.brand-data {
+  font-family: var(--font-data);
+}
+
+.brand-hero-tint {
+  background: radial-gradient(ellipse at top, var(--paper) 0%, var(--paper-2) 100%);
+}
+
+/* Focus Ring */
+.brand-focus:focus-visible {
+  outline: 2px solid var(--cypress);
+  outline-offset: 3px;
+}
+
+/* Text link animated underline */
+.brand-text-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--cypress);
+  font-family: var(--font-text);
+  font-weight: 500;
+  text-decoration: none;
+  padding-bottom: 2px;
+  transition: color var(--transition-fast);
+}
+
+.brand-text-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 1px;
+  background-color: var(--brass);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--transition-fast);
+}
+
+.brand-text-link:hover::after,
+.brand-text-link:focus-visible::after {
+  transform: scaleX(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-root *,
+  .brand-text-link::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
