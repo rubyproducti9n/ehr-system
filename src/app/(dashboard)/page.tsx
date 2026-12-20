@@ -39,6 +39,7 @@ import { EmptyState } from '@/components/shared/EmptyState'
 import { LearnMoreFeaturesDialog } from '@/components/shared/LearnMoreFeaturesDialog'
 import { HospitalProfileReminder } from '@/components/shared/HospitalProfileReminder'
 import PublicHomePage from '@/app/home/page'
+import { PageLoader } from '@/components/brand/PageLoader'
 import { useBilling } from '@/context/BillingContext'
 import { TrialWarningCard } from '@/components/billing/TrialWarningCard'
 
@@ -129,11 +130,7 @@ export default function DashboardPage() {
   }, [appointments])
 
   if (authLoading) {
-    return (
-      <div className="fixed inset-0 bg-background flex items-center justify-center">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-      </div>
-    )
+    return <PageLoader />
   }
 
   if (!user) {

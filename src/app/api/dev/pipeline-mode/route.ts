@@ -1,8 +1,12 @@
+import { requireDeveloper } from '@/lib/api-auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { getBackendBaseUrl } from '@/lib/backendUrl'
 
 // POST /api/dev/pipeline-mode: update pipeline architecture mode ('all_in_one' | 'modular')
 export async function POST(req: NextRequest) {
+  const authCheck = await requireDeveloper(req)
+  if ('response' in authCheck) return authCheck.response
+
   const email = req.headers.get('x-user-email')
   if (!email || !email.trim()) {
     return NextResponse.json({ error: 'Unauthorized: User email required' }, { status: 401 })

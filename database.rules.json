@@ -358,7 +358,10 @@
 
     "hospitalCodes": {
       ".read": true,
-      ".write": "auth != null"
+      ".write": "auth != null",
+      "$code": {
+        ".validate": "newData.isString() && newData.val().length > 0"
+      }
     },
 
     "settings": {

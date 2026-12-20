@@ -32,15 +32,17 @@ export function useAuth() {
         // Force refresh token to pick up any custom claim changes
         firebaseUser.getIdToken(true).catch(() => {})
 
-        // Debug log all possible locations in DB for role inspection
-        console.log(`[useAuth] Listening to user: ${firebaseUser.uid} (${firebaseUser.email})`)
-        const debugPaths = [
-          `users/${firebaseUser.uid}`,
-          `users/${firebaseUser.uid}/role`,
-          `users/${firebaseUser.uid}/hospitals`,
-        ]
-        for (const p of debugPaths) {
-          get(ref(db, p)).then((s) => console.log(`[useAuth DB inspect] ${p}:`, s.exists() ? s.val() : 'NOT FOUND'))
+        // Debug log all possible locations in DB for role inspection (dev only)
+        if (process.env.NODE_ENV === 'development') {
+          console.log(`[useAuth] Listening to user: ${firebaseUser.uid} (${firebaseUser.email})`)
+          const debugPaths = [
+            `users/${firebaseUser.uid}`,
+            `users/${firebaseUser.uid}/role`,
+            `users/${firebaseUser.uid}/hospitals`,
+          ]
+          for (const p of debugPaths) {
+            get(ref(db, p)).then((s) => console.log(`[useAuth DB inspect] ${p}:`, s.exists() ? s.val() : 'NOT FOUND'))
+          }
         }
 
         // Realtime listener for user record
@@ -56,7 +58,9 @@ export function useAuth() {
               const role = userData.role || hospitalEntry?.role || 'doctor'
               const hospitalCode = userData.activeHospitalCode || userData.hospitalCode || ''
 
-              console.log(`[useAuth onValue] role resolved to: "${role}" (userData.role: "${userData.role}", hospitalEntry.role: "${hospitalEntry?.role}")`)
+              if (process.env.NODE_ENV === 'development') {
+                console.log(`[useAuth onValue] role resolved to: "${role}" (userData.role: "${userData.role}", hospitalEntry.role: "${hospitalEntry?.role}")`)
+              }
 
               const appUser: AppUser = {
                 uid: firebaseUser.uid,

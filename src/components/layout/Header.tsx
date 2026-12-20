@@ -93,7 +93,7 @@ export function Header({ onMenuClick }: HeaderProps) {
     try {
       await logoutUser()
       clearSession()
-      router.push("/login")
+      router.replace("/home")
     } catch {
       // Handled in auth hook
     }

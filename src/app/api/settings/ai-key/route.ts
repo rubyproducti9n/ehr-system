@@ -1,7 +1,11 @@
+import { requireDeveloper } from '@/lib/api-auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { setGeminiApiKey, clearGeminiApiKey } from '@/lib/gemini'
 
 export async function POST(req: NextRequest) {
+  const authCheck = await requireDeveloper(req)
+  if ('response' in authCheck) return authCheck.response
+
   const email = req.headers.get('x-user-email')
 
   if (!email || !email.trim()) {
@@ -35,6 +39,9 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
+  const authCheck = await requireDeveloper(req)
+  if ('response' in authCheck) return authCheck.response
+
   const email = req.headers.get('x-user-email')
 
   if (!email || !email.trim()) {

@@ -199,6 +199,16 @@ export default function HospitalProfilePage() {
       return
     }
 
+    const isSafeUrl = (u?: string) => !u?.trim() || /^https?:\/\//i.test(u.trim())
+    if (!isSafeUrl(profile.logoUrl) || !isSafeUrl(profile.signatureImageUrl) || !isSafeUrl(profile.website)) {
+      toast({
+        title: 'Invalid URL',
+        description: 'Logo, signature, and website URLs must start with http:// or https://.',
+        variant: 'destructive',
+      })
+      return
+    }
+
     setSaving(true)
     try {
       await set(ref(db, `hospitalProfiles/${hospitalId}`), {

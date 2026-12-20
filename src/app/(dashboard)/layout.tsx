@@ -15,6 +15,8 @@ import { ref, get, onValue } from "firebase/database"
 import { db, auth } from "@/lib/firebase"
 import { signOut } from "firebase/auth"
 import { Loader2 } from "lucide-react"
+import { PageLoader } from "@/components/brand/PageLoader"
+import { SphereLoader } from "@/components/brand/SphereLoader"
 import { migrateUserStructureIfNeeded } from "@/lib/services/authService"
 import { isDeveloper } from "@/lib/devAccess"
 import { useBillingStatus } from "@/hooks/useBillingStatus"
@@ -189,11 +191,7 @@ export default function DashboardLayout({
 
   // Session loading or rehydration
   if (loading || isRehydrating) {
-    return (
-      <div className="fixed inset-0 bg-background flex items-center justify-center">
-        <Loader2 className="animate-spin text-muted-foreground" size={32} />
-      </div>
-    )
+    return <PageLoader />
   }
 
   // If user is not authenticated and not loading, render clean full-screen wrapper for landing page
@@ -210,11 +208,7 @@ export default function DashboardLayout({
 
   // Gate 1: loading
   if (billingLoading) {
-    return (
-      <div className="fixed inset-0 bg-background flex items-center justify-center">
-        <Loader2 className="animate-spin text-muted-foreground" size={32} />
-      </div>
-    )
+    return <PageLoader />
   }
 
   // Gate 2: suspended (includes expired trial)
@@ -228,11 +222,9 @@ export default function DashboardLayout({
       <QueryClientProvider client={queryClient}>
         <div className="min-h-screen bg-background relative">
           {isHospitalSwitching && (
-            <div className="fixed inset-0 bg-background/60 backdrop-blur-sm z-50 flex items-center justify-center">
-              <div className="flex items-center gap-2 text-sm text-muted-foreground bg-card px-4 py-3 rounded-lg shadow-lg border">
-                <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                Switching hospital...
-              </div>
+            <div className="fixed inset-0 bg-[var(--paper)]/90 backdrop-blur-sm z-50 flex flex-col items-center justify-center gap-3">
+              <SphereLoader size={40} />
+              <span className="text-sm text-[var(--ink-2)]">Switching hospital...</span>
             </div>
           )}
 

@@ -1,19 +1,45 @@
 import { adminAuth, adminDb } from '@/lib/firebase-admin'
+import { isDeveloper } from '@/lib/devAccess'
 import { NextResponse } from 'next/server'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
 
 export async function POST(request: Request) {
   try {
+    if (!adminAuth || !adminDb) {
+      return NextResponse.json(
+        { error: 'Firebase Admin is not configured. Please check FIREBASE_SERVICE_ACCOUNT_KEY in .env.local.' },
+        { status: 500 }
+      )
+    }
+
+    const authHeader = request.headers.get('authorization') || ''
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : ''
+    if (!token) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
+    let decoded
+    try {
+      decoded = await adminAuth.verifyIdToken(token)
+    } catch {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+
     const { email, password, displayName, hospitalId, role } = await request.json()
 
     if (!email || !password || !hospitalId) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
     }
 
-    if (!adminAuth || !adminDb) {
-      return NextResponse.json(
-        { error: 'Firebase Admin is not configured. Please check FIREBASE_SERVICE_ACCOUNT_KEY in .env.local.' },
-        { status: 500 }
-      )
+    const callerSnap = await adminDb.ref(`users/${decoded.uid}`).get()
+    const callerData = callerSnap.exists() ? callerSnap.val() : null
+    const isDev = isDeveloper(decoded.email || callerData?.email, callerData?.role)
+    const isHospitalSuperAdmin = callerData?.hospitals?.[hospitalId]?.role === 'super_admin'
+
+    if (!isDev && !isHospitalSuperAdmin) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
     }
 
     // 1. Create or get Firebase Auth account

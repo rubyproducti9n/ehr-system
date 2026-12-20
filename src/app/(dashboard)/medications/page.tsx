@@ -365,12 +365,28 @@ export default function MedicationsPage() {
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
+    if (file.size > 5 * 1024 * 1024) {
+      toast({
+        title: 'File too large',
+        description: 'Please upload a file smaller than 5 MB.',
+        variant: 'destructive',
+      })
+      return
+    }
     try {
       const buf = await file.arrayBuffer()
       const wb = XLSX.read(buf, { type: 'array' })
       const sheetName = wb.SheetNames[0]
       const ws = wb.Sheets[sheetName]
       const json = XLSX.utils.sheet_to_json<Record<string, any>>(ws, { defval: '' })
+      if (json.length > 2000) {
+        toast({
+          title: 'Too many rows',
+          description: 'Please limit imports to 2,000 rows per file.',
+          variant: 'destructive',
+        })
+        return
+      }
       if (json.length === 0) {
         toast({
           title: 'Empty file',

@@ -9,12 +9,17 @@
 import { auth } from './firebase'
 
 export function setSessionCookie(token: string | null) {
-  if (typeof document === 'undefined') return
+  if (typeof window === 'undefined') return
   if (token) {
-    // 14 days session cookie
-    document.cookie = '__session=' + token + '; path=/; max-age=' + (14 * 24 * 60 * 60) + '; SameSite=Lax'
+    fetch('/api/auth/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken: token }),
+    }).catch(() => {})
   } else {
-    document.cookie = '__session=; path=/; max-age=0; SameSite=Lax'
+    fetch('/api/auth/session', {
+      method: 'DELETE',
+    }).catch(() => {})
   }
 }
 

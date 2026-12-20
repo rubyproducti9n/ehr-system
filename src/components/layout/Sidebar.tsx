@@ -80,7 +80,7 @@ export function Sidebar({ mobileOpen = false, onMobileOpenChange }: SidebarProps
     try {
       await logoutUser()
       clearSession()
-      router.push("/login")
+      router.replace("/home")
     } catch {
       // Handled in auth hook
     }

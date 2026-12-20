@@ -1,7 +1,11 @@
+import { requireAuth } from '@/lib/api-auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { getHospitalBackendUrl } from '@/lib/server/getHospitalBackendUrl'
 
 export async function GET(req: NextRequest) {
+  const authCheck = await requireAuth(req)
+  if ('response' in authCheck) return authCheck.response
+
   const hospitalId = req.headers.get('x-hospital-id') ?? ''
   const BACKEND_URL = await getHospitalBackendUrl(hospitalId)
   try {
