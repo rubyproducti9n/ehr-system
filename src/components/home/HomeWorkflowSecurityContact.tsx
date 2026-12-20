@@ -77,20 +77,48 @@ export function HomeWorkflowSecurityContact() {
     if (submitting) return
 
     const nextErrors: Partial<Record<keyof typeof INITIAL_FORM, string>> = {}
-    if (!formData.name.trim()) nextErrors.name = 'Please enter your name.'
+    if (!formData.name.trim()) {
+      nextErrors.name = 'Please enter your name.'
+    }
     if (!formData.workEmail.trim() || !/^[^@]+@[^@]+\.[^@]+$/.test(formData.workEmail.trim())) {
       nextErrors.workEmail = 'Please enter a valid work email.'
+    } else if (formData.workEmail.trim().toLowerCase().endsWith('@gmail.com')) {
+      nextErrors.workEmail = 'Please use your work email.'
     }
     if (!formData.hospitalName.trim()) {
       nextErrors.hospitalName = 'Please enter your hospital or clinic name.'
     }
-    if (!formData.message.trim()) nextErrors.message = 'Please enter a short message.'
+    if (!formData.message.trim()) {
+      nextErrors.message = 'Please enter a short message.'
+    } else if (formData.message.trim().length > 2000) {
+      nextErrors.message = 'Message must be 2,000 characters or fewer.'
+    }
+
+    // Only surface the "> 2 characters" error if it's the only issue stopping the form
+    if (Object.keys(nextErrors).length === 0) {
+      if (formData.name.trim().length <= 2) {
+        nextErrors.name = 'Please enter your name (more than 2 characters).'
+      } else if (formData.hospitalName.trim().length <= 2) {
+        nextErrors.hospitalName = 'Please enter your hospital or clinic name (more than 2 characters).'
+      }
+    }
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) return
 
     const SCRIPT_URL =
       process.env.NEXT_PUBLIC_CONTACT_SCRIPT_URL ||
       'https://script.google.com/macros/s/AKfycbz_6prk9iw5ZznYxd8M-wNcPe35RhehMxALgVjHIQ77jacw5GVcw7_2d7m-2GtvRXRerg/exec'
+
+    // Client-side cooldown: 60s between contact submissions
+    try {
+      const last = Number(localStorage.getItem('ma_contact_last_sent') || '0')
+      if (Date.now() - last < 60_000) {
+        setSubmitError('Please wait a minute before sending another message.')
+        return
+      }
+    } catch {
+      // Ignore storage errors
+    }
     if (!SCRIPT_URL) {
       console.error('NEXT_PUBLIC_CONTACT_SCRIPT_URL is not configured.')
       setSubmitError('Something went wrong. Please try again.')
@@ -117,6 +145,11 @@ export function HomeWorkflowSecurityContact() {
 
       setSubmitted(true)
       setFormData(INITIAL_FORM)
+      try {
+        localStorage.setItem('ma_contact_last_sent', String(Date.now()))
+      } catch {
+        // Ignore storage errors
+      }
     } catch (err) {
       console.error(err)
       setSubmitError('Something went wrong. Please try again.')
@@ -466,6 +499,7 @@ export function HomeWorkflowSecurityContact() {
                       id="message"
                       name="message"
                       rows={5}
+                      maxLength={2000}
                       required
                       value={formData.message}
                       onChange={(e) => setFormData({ ...formData, message: e.target.value })}
@@ -477,11 +511,18 @@ export function HomeWorkflowSecurityContact() {
                       }}
                       className="brand-focus w-full p-3.5 text-sm"
                     />
-                    {errors.message && (
-                      <p className="text-xs mt-1" style={{ color: 'var(--danger)' }}>
-                        {errors.message}
-                      </p>
-                    )}
+                    <div className="flex items-center justify-between mt-1">
+                      {errors.message ? (
+                        <p className="text-xs" style={{ color: 'var(--danger)' }}>
+                          {errors.message}
+                        </p>
+                      ) : (
+                        <span />
+                      )}
+                      <span className="brand-data text-[11px]" style={{ color: 'var(--ink-3)' }}>
+                        {formData.message.length}/2000
+                      </span>
+                    </div>
                   </div>
 
                   <div className="pt-1">

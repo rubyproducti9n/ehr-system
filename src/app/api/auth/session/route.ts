@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { adminAuth } from '@/lib/firebase-admin'
+import { checkRateLimit } from '@/lib/rate-limit'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -7,6 +8,9 @@ export const dynamic = 'force-dynamic'
 const SESSION_MAX_AGE_SECONDS = 14 * 24 * 60 * 60
 
 export async function POST(request: Request) {
+  const limited = checkRateLimit(request, 'auth-session', 10, 60_000)
+  if (limited) return limited
+
   try {
     if (!adminAuth) {
       return NextResponse.json(

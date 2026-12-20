@@ -45,6 +45,21 @@ export default function LoginPage() {
       return
     }
 
+    // Client-side rate limit: max 5 attempts per 60s
+    try {
+      const now = Date.now()
+      const raw = sessionStorage.getItem('ma_login_attempts')
+      const attempts: number[] = raw ? JSON.parse(raw).filter((t: number) => now - t < 60_000) : []
+      if (attempts.length >= 5) {
+        setError('Too many login attempts. Please wait a minute and try again.')
+        return
+      }
+      attempts.push(now)
+      sessionStorage.setItem('ma_login_attempts', JSON.stringify(attempts))
+    } catch {
+      // Ignore storage errors
+    }
+
     setIsLoading(true)
     setError(null)
 
@@ -64,7 +79,7 @@ export default function LoginPage() {
         }
 
         const token = await cred.user.getIdToken()
-        setSessionCookie(token)
+        await setSessionCookie(token)
 
         const activeHospitalId = userData?.activeHospitalId || userData?.hospitalId || ''
         const activeHospitalCode = userData?.activeHospitalCode || userData?.hospitalCode || ''
@@ -94,7 +109,7 @@ export default function LoginPage() {
       const currentUser = auth.currentUser
       if (currentUser) {
         const token = await currentUser.getIdToken()
-        setSessionCookie(token)
+        await setSessionCookie(token)
 
         setCurrentUser({
           uid: currentUser.uid,

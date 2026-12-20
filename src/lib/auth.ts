@@ -8,16 +8,16 @@
 } from 'firebase/auth'
 import { auth } from './firebase'
 
-export function setSessionCookie(token: string | null) {
+export async function setSessionCookie(token: string | null): Promise<void> {
   if (typeof window === 'undefined') return
   if (token) {
-    fetch('/api/auth/session', {
+    await fetch('/api/auth/session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ idToken: token }),
     }).catch(() => {})
   } else {
-    fetch('/api/auth/session', {
+    await fetch('/api/auth/session', {
       method: 'DELETE',
     }).catch(() => {})
   }

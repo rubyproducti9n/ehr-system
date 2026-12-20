@@ -442,7 +442,6 @@ export function HomeHeroHeader({
                 border: '1px solid var(--line)',
                 borderRadius: 'var(--radius-card)',
                 boxShadow: 'var(--shadow-soft)',
-                transform: 'rotate(-2deg)',
                 color: 'var(--ink)',
               }}
               className="relative z-10 p-5 sm:p-6 space-y-4"
