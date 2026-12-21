@@ -32,7 +32,7 @@ export function useBackendHealth(
         'x-user-email': userEmail,
         'x-hospital-id': hospitalId ?? '',
       }
-      if (userRole) {
+      if (typeof userRole === 'string' && userRole) {
         headers['x-user-role'] = userRole
       }
 
