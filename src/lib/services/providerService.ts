@@ -124,5 +124,5 @@ export async function registerProviderEmail(
 // Remove email from global lookup — call after provider is deleted
 export async function unregisterProviderEmail(email: string): Promise<void> {
   const encoded = encodeEmailForFirebase(email)
-  await update(ref(db, `providerEmails/${encoded}`, { isDeleted: true, deletedAt: new Date().toISOString() }))
+  await update(ref(db, `providerEmails/${encoded}`), { isDeleted: true, deletedAt: new Date().toISOString() })
 }
