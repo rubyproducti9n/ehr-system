@@ -32,8 +32,8 @@ export function useBackendHealth(
         'x-user-email': userEmail,
         'x-hospital-id': hospitalId ?? '',
       }
-      if (typeof userRole === 'string' && userRole) {
-        headers['x-user-role'] = userRole
+      if (userRole) {
+        headers['x-user-role'] = userRole ?? ''
       }
 
       const res = await fetch('/api/dev/llm', {
