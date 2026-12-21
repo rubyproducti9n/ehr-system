@@ -1,8 +1,10 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { ref, get, update } from 'firebase/database'
+import { db } from '@/lib/firebase'
 import { ArrowLeft, Loader2, UserPlus } from 'lucide-react'
 import { registerStaff } from '@/lib/services/authService'
 import { writeActivityLog } from '@/lib/services/activityLogService'
@@ -23,6 +25,27 @@ export default function RegisterStaffPage() {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [role, setRole] = useState<'doctor' | 'receptionist'>('doctor')
+  const [inviteId, setInviteId] = useState<string | null>(null)
+  const [lockedRole, setLockedRole] = useState<'doctor' | 'receptionist' | null>(null)
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const inv = params.get('invite')
+    if (!inv) return
+    setInviteId(inv)
+    get(ref(db, `staffInvites/${inv}`))
+      .then((snap) => {
+        if (!snap.exists()) return
+        const data = snap.val()
+        if (data.used) return
+        if (data.hospitalCode) setHospitalCode(String(data.hospitalCode).toUpperCase())
+        if (data.role === 'doctor' || data.role === 'receptionist') {
+          setRole(data.role)
+          setLockedRole(data.role)
+        }
+      })
+      .catch(() => {})
+  }, [])
 
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -87,6 +110,13 @@ export default function RegisterStaffPage() {
         })
       }
 
+      if (inviteId) {
+        await update(ref(db, `staffInvites/${inviteId}`), {
+          used: true,
+          usedAt: new Date().toISOString(),
+        }).catch(() => {})
+      }
+
       toast({
         title: 'Account created successfully',
         description: 'You can now sign in with your hospital code and credentials.',
@@ -97,6 +127,13 @@ export default function RegisterStaffPage() {
       }, 1500)
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Registration failed. Please try again.'
+      if (inviteId) {
+        await update(ref(db, `staffInvites/${inviteId}`), {
+          used: true,
+          usedAt: new Date().toISOString(),
+        }).catch(() => {})
+      }
+
       toast({
         title: 'Registration Error',
         description: message,
@@ -110,22 +147,13 @@ export default function RegisterStaffPage() {
   return (
     <Card className="w-full max-w-md shadow-xl border-slate-200">
       <CardHeader className="space-y-2">
-        <div className="flex items-center justify-between">
-          <Link
-            href="/"
-            className="text-xs font-medium text-muted-foreground hover:text-foreground inline-flex items-center gap-1 transition-colors"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> Back
-          </Link>
-          <div className="flex items-center gap-1 text-primary text-xs font-semibold">
-            <UserPlus className="h-4 w-4" /> Staff Onboarding
-          </div>
-        </div>
         <CardTitle className="text-2xl font-bold tracking-tight">
           Join Your Hospital
         </CardTitle>
         <CardDescription>
-          Enter your hospital code and details to create your staff account.
+          {lockedRole
+            ? `Enter your details to create your ${lockedRole} account.`
+            : 'Enter your hospital code and details to create your staff account.'}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -139,7 +167,7 @@ export default function RegisterStaffPage() {
               placeholder="HOSP-XXXXXX"
               value={hospitalCode}
               onChange={(e) => setHospitalCode(e.target.value.toUpperCase())}
-              disabled={isSubmitting}
+              disabled={isSubmitting || Boolean(lockedRole)}
               className="font-mono uppercase tracking-wider"
             />
             {errors.hospitalCode && (
@@ -153,7 +181,6 @@ export default function RegisterStaffPage() {
             </Label>
             <Input
               id="fullName"
-              placeholder="Dr. Sneha Verma"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               disabled={isSubmitting}
@@ -170,7 +197,6 @@ export default function RegisterStaffPage() {
             <Input
               id="email"
               type="email"
-              placeholder="sneha@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               disabled={isSubmitting}
@@ -180,24 +206,26 @@ export default function RegisterStaffPage() {
             )}
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="role">
-              Role <span className="text-destructive">*</span>
-            </Label>
-            <select
-              id="role"
-              value={role}
-              onChange={(e) => setRole(e.target.value as 'doctor' | 'receptionist')}
-              disabled={isSubmitting}
-              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 font-medium"
-            >
-              <option value="doctor">Doctor</option>
-              <option value="receptionist">Receptionist</option>
-            </select>
-            {errors.role && (
-              <p className="text-xs text-destructive">{errors.role}</p>
-            )}
-          </div>
+          {!lockedRole && (
+            <div className="space-y-1.5">
+              <Label htmlFor="role">
+                Role <span className="text-destructive">*</span>
+              </Label>
+              <select
+                id="role"
+                value={role}
+                onChange={(e) => setRole(e.target.value as 'doctor' | 'receptionist')}
+                disabled={isSubmitting}
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 font-medium"
+              >
+                <option value="doctor">Doctor</option>
+                <option value="receptionist">Receptionist</option>
+              </select>
+              {errors.role && (
+                <p className="text-xs text-destructive">{errors.role}</p>
+              )}
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <Label htmlFor="password">

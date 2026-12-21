@@ -97,5 +97,5 @@ export async function updatePatientStatus(
 // Delete
 export async function deletePatient(hospitalId: string, id: string): Promise<void> {
   const patientRef = ref(db, `hospitals/${hospitalId}/patients/${id}`)
-  await remove(patientRef)
+  await update(patientRef, { isDeleted: true, deletedAt: new Date().toISOString() })
 }

@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ref, get, push, update, set } from 'firebase/database'
+import { ref, get, push, set, runTransaction } from 'firebase/database'
 import { auth, db } from '@/lib/firebase'
 import { useAppStore } from '@/store/useAppStore'
 import { usePatients } from '@/hooks/usePatients'
@@ -362,7 +362,14 @@ export function PrescriptionEditor({ prescriptionId, initialPatientId }: Prescri
         updatedBy: currentUser.uid,
       }
 
-      await update(ref(db, `prescriptions/${hospitalId}/${rxId}`), payload)
+      await runTransaction(ref(db, `prescriptions/${hospitalId}/${rxId}`), (current) => {
+        if (current?.isDeleted) return current
+        return {
+          ...(current || {}),
+          ...payload,
+          createdAt: current?.createdAt || payload.createdAt,
+        }
+      })
       if (selectedPatientId) {
         await set(
           ref(db, `patientPrescriptions/${hospitalId}/${selectedPatientId}/${rxId}`),

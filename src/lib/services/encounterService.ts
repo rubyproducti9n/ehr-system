@@ -90,5 +90,5 @@ export async function deleteEncounter(
     db,
     `hospitals/${hospitalId}/encounters/${patientId}/${encounterId}`
   )
-  await remove(encRef)
+  await update(encRef, { isDeleted: true, deletedAt: new Date().toISOString() })
 }

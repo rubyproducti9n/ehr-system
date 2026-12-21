@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import * as XLSX from 'xlsx'
-import { ref, onValue, push, update, remove } from 'firebase/database'
+import { ref, onValue, push, update, runTransaction } from 'firebase/database'
 import { db } from '@/lib/firebase'
 import { useAppStore } from '@/store/useAppStore'
 import { isDeveloper } from '@/lib/devAccess'
@@ -118,7 +118,9 @@ export default function MedicationsPage() {
           setMedications([])
         } else {
           const val = snap.val() as Record<string, any>
-          const list: Medication[] = Object.entries(val).map(([id, m]) => ({
+          const list: Medication[] = Object.entries(val)
+            .filter(([, m]) => !m?.isDeleted)
+            .map(([id, m]) => ({
             id,
             name: m.name || '',
             strength: m.strength || '',
@@ -254,9 +256,13 @@ export default function MedicationsPage() {
     cancelEdit()
 
     try {
-      await update(ref(db, `medications/${hospitalId}/${id}`), {
-        [field]: parsedValue,
-        updatedAt: now,
+      await runTransaction(ref(db, `medications/${hospitalId}/${id}`), (current) => {
+        if (!current || current.isDeleted) return current
+        return {
+          ...current,
+          [field]: parsedValue,
+          updatedAt: now,
+        }
       })
     } catch (err: any) {
       setMedications(previous)
@@ -321,7 +327,11 @@ export default function MedicationsPage() {
     if (!deleteTarget || !hospitalId) return
     setDeleting(true)
     try {
-      await remove(ref(db, `medications/${hospitalId}/${deleteTarget.id}`))
+      await update(ref(db, `medications/${hospitalId}/${deleteTarget.id}`), {
+        isDeleted: true,
+        deletedAt: new Date().toISOString(),
+        deletedBy: currentUser?.uid || null,
+      })
       toast({ title: 'Deleted', description: `${deleteTarget.name} removed.` })
       setDeleteTarget(null)
     } catch (err: any) {

@@ -1,6 +1,7 @@
 "use client"
 
 import React, { useState, useEffect, useMemo } from "react"
+import { usePathname } from "next/navigation"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { Toaster } from "@/components/ui/toaster"
 import { Sidebar } from "@/components/layout/Sidebar"
@@ -24,12 +25,47 @@ import { SuspendOverlay } from "@/components/billing/SuspendOverlay"
 import { TrialExpiryDialog } from "@/components/billing/TrialExpiryDialog"
 import { hasAcknowledgedDialogToday, setDialogAcknowledgedToday } from "@/lib/billingStorage"
 import { BillingProvider } from "@/context/BillingContext"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
 
 export default function DashboardLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
+  const pathname = usePathname()
+
+  useEffect(() => {
+    const ROUTE_TITLES: Record<string, string> = {
+      "/": "My Aarogyam",
+      "/home": "My Aarogyam",
+      "/dashboard": "Dashboard | My Aarogyam",
+      "/patients": "Patients | My Aarogyam",
+      "/providers": "Providers | My Aarogyam",
+      "/scheduling": "Scheduling | My Aarogyam",
+      "/facilities": "Hospitals | My Aarogyam",
+      "/staff": "Staff Management | My Aarogyam",
+      "/activity": "Activity Log | My Aarogyam",
+      "/settings": "Settings | My Aarogyam",
+      "/hospital-profile": "Hospital Profile | My Aarogyam",
+      "/console": "Console | My Aarogyam",
+    }
+    if (ROUTE_TITLES[pathname]) {
+      document.title = ROUTE_TITLES[pathname]
+    } else if (pathname.startsWith("/patients/")) {
+      document.title = "Patient Details | My Aarogyam"
+    } else if (pathname.startsWith("/console")) {
+      document.title = "Console | My Aarogyam"
+    }
+  }, [pathname])
+
   const { user, loading } = useAuth()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [isRehydrating, setIsRehydrating] = useState(false)
@@ -78,6 +114,7 @@ export default function DashboardLayout({
   const setUserRole = useAppStore((state) => state.setUserRole)
   const setAvailableHospitals = useAppStore((state) => state.setAvailableHospitals)
   const isHospitalSwitching = useAppStore((state) => state.isHospitalSwitching)
+  const isDeactivated = useAppStore((state) => state.isDeactivated)
 
   const isSuperAdmin = (userRole as string) === 'super_admin' || (userRole as string) === 'superAdmin'
 
@@ -140,6 +177,23 @@ export default function DashboardLayout({
       }
 
       const hospitalEntry = userData.hospitals?.[activeHospitalId]
+      const isDeactivatedUser =
+        userData.isActive === false ||
+        userData.isDeleted === true ||
+        hospitalEntry?.isActive === false ||
+        hospitalEntry?.isDeleted === true
+
+      if (isDeactivatedUser) {
+        useAppStore.getState().setIsDeactivated(true)
+        setHospitalId(null)
+        setHospitalCode(null)
+        setHospitalName(null)
+        setUserRole(null)
+        setAvailableHospitals([])
+        setIsRehydrating(false)
+        return
+      }
+
       const role = userData.role ?? hospitalEntry?.role ?? 'doctor'
 
       setHospitalId(activeHospitalId)
@@ -189,6 +243,43 @@ export default function DashboardLayout({
       })
   )
 
+  // Gate 1: deactivated user account (must run before loading, !user, and billingLoading)
+  if (isDeactivated) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#F7F4EE] p-4">
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="deactivated-title"
+          aria-describedby="deactivated-desc"
+          className="w-full max-w-md rounded-lg border border-[#D9D3C5] bg-white p-6 shadow-lg"
+        >
+          <h2 id="deactivated-title" className="text-lg font-semibold text-[#10231F]">
+            Account Deactivated
+          </h2>
+          <p id="deactivated-desc" className="mt-2 text-sm text-[#4A5A55]">
+            Your access to this hospital has been deactivated by an administrator. You cannot view or manage any hospital data.
+          </p>
+          <div className="mt-6">
+            <Button
+              className="w-full"
+              onClick={async () => {
+                try {
+                  await signOut(auth)
+                } finally {
+                  useAppStore.getState().clearSession()
+                  window.location.href = "/"
+                }
+              }}
+            >
+              Log out &amp; Return to Home
+            </Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   // Session loading or rehydration
   if (loading || isRehydrating) {
     return <PageLoader />
@@ -206,12 +297,12 @@ export default function DashboardLayout({
     )
   }
 
-  // Gate 1: loading
+  // Gate 2: loading
   if (billingLoading) {
     return <PageLoader />
   }
 
-  // Gate 2: suspended (includes expired trial)
+  // Gate 3: suspended (includes expired trial)
   if (isSuspended) {
     return <SuspendOverlay message={suspendMessage} />
   }

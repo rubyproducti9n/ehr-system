@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import { auth } from '@/lib/firebase'
 
 export interface GeminiStatus {
   status: 'checking' | 'online' | 'offline' | 'key-missing'
@@ -40,6 +41,10 @@ export function useGeminiStatus(
       const headers: Record<string, string> = {
         'x-user-email': userEmail,
         'x-hospital-id': hospitalId ?? '',
+      }
+      const token = await auth.currentUser?.getIdToken()
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`
       }
       if (userRole) {
         headers['x-user-role'] = userRole

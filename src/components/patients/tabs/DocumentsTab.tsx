@@ -215,15 +215,31 @@ function DocumentCard({
               </a>
             </Button>
           ) : isWebUrl ? (
-            <a
-              href={doc.fileUrl}
-              target='_blank'
-              rel='noopener noreferrer'
-              className='inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline break-all'
-            >
-              <span>{doc.fileUrl}</span>
-              <ExternalLink className='h-3 w-3 shrink-0' />
-            </a>
+            /\.(jpe?g|png|webp|gif)(\?.*)?$/i.test(doc.fileUrl) ? (
+              <a
+                href={doc.fileUrl}
+                target='_blank'
+                rel='noopener noreferrer'
+                className='block overflow-hidden rounded-md border border-border/60 bg-background/80 hover:opacity-95 transition-opacity'
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={doc.fileUrl}
+                  alt={doc.title || 'Document preview'}
+                  className='max-h-48 w-full object-cover'
+                />
+              </a>
+            ) : (
+              <a
+                href={doc.fileUrl}
+                target='_blank'
+                rel='noopener noreferrer'
+                className='inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline break-all'
+              >
+                <span>Open document</span>
+                <ExternalLink className='h-3 w-3 shrink-0' />
+              </a>
+            )
           ) : doc.fileUrl && doc.fileUrl.trim().length > 0 ? (
             <span className='text-xs font-mono text-foreground break-all bg-background/70 px-2 py-1 rounded border border-border/40 inline-block'>
               {doc.fileUrl}

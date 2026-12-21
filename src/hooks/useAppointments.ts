@@ -24,7 +24,7 @@ export function useAppointments() {
 
     try {
       const unsubscribe = subscribeToAppointments(hospitalId, (data) => {
-        setAppointments(data)
+        setAppointments(data.filter((item: any) => !item.isDeleted))
         setLoading(false)
       })
 

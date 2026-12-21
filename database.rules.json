@@ -356,6 +356,14 @@
       }
     },
 
+    "staffInvites": {
+      "$inviteId": {
+        ".read": true,
+        ".write": "auth != null",
+        "$other": { ".validate": "true" }
+      }
+    },
+
     "hospitalCodes": {
       ".read": true,
       ".write": "auth != null",

@@ -30,7 +30,7 @@ export function usePatients(): {
 
     try {
       unsubscribe = subscribeToPatients(hospitalId, (data) => {
-        setPatients(data)
+        setPatients(data.filter((item: any) => !item.isDeleted))
         setLoading(false)
       })
     } catch (err: unknown) {

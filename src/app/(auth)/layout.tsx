@@ -43,7 +43,7 @@ export default function AuthLayout({
           style={{ color: 'var(--ink-3)', fontFamily: 'var(--font-text)' }}
         >
           <Link href="/home" className="brand-focus brand-text-link text-[13px]" style={{ color: 'var(--ink-3)' }}>
-            Back to website
+            Back to home
           </Link>
           <span>© {new Date().getFullYear()} My Aarogyam</span>
         </footer>

@@ -80,7 +80,7 @@ export async function deleteAdtEvent(
   eventId: string
 ): Promise<void> {
   const eventRef = ref(db, `hospitals/${hospitalId}/adtEvents/${patientId}/${eventId}`)
-  await remove(eventRef)
+  await update(eventRef, { isDeleted: true, deletedAt: new Date().toISOString() })
 }
 
 // One-time fetch of all ADT events for a patient, sorted descending by createdAt

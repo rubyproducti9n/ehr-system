@@ -30,7 +30,7 @@ export function useFacilities(): {
 
     try {
       unsubscribe = subscribeToFacilities(hospitalId, (data) => {
-        setFacilities(data)
+        setFacilities(data.filter((item: any) => !item.isDeleted))
         setLoading(false)
       })
     } catch (err: unknown) {

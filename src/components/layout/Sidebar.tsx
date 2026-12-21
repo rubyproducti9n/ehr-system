@@ -218,7 +218,7 @@ export function Sidebar({ mobileOpen = false, onMobileOpenChange }: SidebarProps
             })}
 
           {/* Staff link - visible to all authenticated roles with canViewStaff */}
-          {hasPermission(userRole, 'canViewStaff') && (() => {
+          {userRole === 'super_admin' && (() => {
             const isActive = pathname === "/staff" || pathname.startsWith("/staff")
             const linkContent = (
               <Link

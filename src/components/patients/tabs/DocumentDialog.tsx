@@ -21,6 +21,7 @@ import {
 import { writeActivityLog, buildPerformedBy } from '@/lib/services/activityLogService'
 import { DOCUMENT_TYPES, DocumentTypeKey } from '@/lib/documentTypes'
 import { useAppStore } from '@/store/useAppStore'
+import { auth } from '@/lib/firebase'
 import { useToast } from '@/hooks/use-toast'
 import { ModelStatusBadge } from '@/components/dev/ModelStatusBadge'
 import {
@@ -180,22 +181,104 @@ export function DocumentDialog({
         formData.append('files', file)
       })
 
+      if (selectedFiles.length > 1) {
+        throw new Error('Please upload only 1 image or 1 PDF at a time.')
+      }
+
+      const token = await auth.currentUser?.getIdToken()
+      const processedFiles: File[] = []
+      for (const file of selectedFiles) {
+        const isImage = file.type.startsWith('image/') || /\.(jpe?g|png|webp|gif)$/i.test(file.name)
+        const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name)
+        if (!isImage && !isPdf) {
+          throw new Error('Only image and PDF files are allowed.')
+        }
+
+        let finalFile = file
+        if (isImage && file.size > 1024 * 1024) {
+          // Compress image > 1 MB down by ~30% (quality 0.7) preserving dimensions
+          const imgUrl = URL.createObjectURL(file)
+          try {
+            const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+              const i = new Image()
+              i.onload = () => resolve(i)
+              i.onerror = reject
+              i.src = imgUrl
+            })
+            const canvas = document.createElement('canvas')
+            canvas.width = img.naturalWidth
+            canvas.height = img.naturalHeight
+            const ctx = canvas.getContext('2d')
+            if (ctx) {
+              ctx.drawImage(img, 0, 0)
+              const blob = await new Promise<Blob | null>((resolve) =>
+                canvas.toBlob(resolve, 'image/jpeg', 0.7)
+              )
+              if (blob && blob.size < file.size) {
+                const outName = file.name.replace(/\.[^.]+$/, '.jpg')
+                finalFile = new File([blob], outName, { type: 'image/jpeg' })
+              }
+            }
+          } finally {
+            URL.revokeObjectURL(imgUrl)
+          }
+        }
+
+        if (finalFile.size > 2 * 1024 * 1024) {
+          throw new Error('File size must be 2 MB or less.')
+        }
+        processedFiles.push(finalFile)
+      }
+
       const res = await fetch('/api/dev/upload', {
         method: 'POST',
         headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
           'x-user-email': currentUser.email,
           'x-hospital-id': hospitalId ?? '',
         },
         body: formData,
       })
 
-      if (!res.ok) {
+      let saved: UploadedFileResult[] = []
+
+      if (res.status === 503) {
+        // Fallback to Vercel Blob upload when local Python backend is offline
+        saved = await Promise.all(
+          processedFiles.map(async (file) => {
+            const blobRes = await fetch(
+              `/api/documents/upload?hospitalId=${encodeURIComponent(hospitalId ?? '')}&patientId=${encodeURIComponent(patientId)}&filename=${encodeURIComponent(file.name)}`,
+              {
+                method: 'POST',
+                headers: {
+                  ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                },
+                body: file,
+              }
+            )
+            if (!blobRes.ok) {
+              const errData = await blobRes.json().catch(() => ({}))
+              throw new Error(errData.error || `Blob upload failed (${blobRes.status})`)
+            }
+            const blobData = await blobRes.json()
+            return {
+              filename: file.name,
+              stored_name: blobData.pathname || file.name,
+              path: blobData.url,
+              url: blobData.url,
+              size: file.size,
+              size_bytes: file.size,
+              mime_type: file.type,
+            } as unknown as UploadedFileResult
+          })
+        )
+      } else if (!res.ok) {
         const errorData = await res.json().catch(() => ({}))
         throw new Error(errorData.detail || errorData.error || `Upload failed with status ${res.status}`)
+      } else {
+        const data = await res.json()
+        saved = data.files || []
       }
-
-      const data = await res.json()
-      const saved: UploadedFileResult[] = data.files || []
 
       setUploadedResults(saved)
       const finalProgress: Record<string, 'pending' | 'uploading' | 'success' | 'error'> = {}

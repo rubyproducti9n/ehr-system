@@ -39,6 +39,8 @@ interface AppStore {
   setAvailableHospitals: (hospitals: { hospitalId: string; hospitalCode: string; role: string }[]) => void
   isHospitalSwitching: boolean
   setIsHospitalSwitching: (switching: boolean) => void
+  isDeactivated: boolean
+  setIsDeactivated: (deactivated: boolean) => void
   clearSession: () => void
 }
 
@@ -82,6 +84,8 @@ export const useAppStore = create<AppStore>()(
       setAvailableHospitals: (hospitals) => set({ availableHospitals: hospitals }),
       isHospitalSwitching: false,
       setIsHospitalSwitching: (switching) => set({ isHospitalSwitching: switching }),
+      isDeactivated: false,
+      setIsDeactivated: (deactivated) => set({ isDeactivated: deactivated }),
       featureFlags: null,
       setFeatureFlags: (flags) => {
         if (Array.isArray(flags)) {
@@ -110,6 +114,7 @@ export const useAppStore = create<AppStore>()(
         set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
       clearSession: () =>
         set({
+          isDeactivated: false,
           currentUser: null,
           hospitalId: null,
           hospitalCode: null,

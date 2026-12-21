@@ -21,12 +21,16 @@ export interface HospitalSummary {
   appointmentTodayCount?: number
 }
 
-export function useAllHospitals() {
+export function useAllHospitals(enabled = true) {
   const [hospitals, setHospitals] = useState<HospitalSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    if (!enabled) {
+      setLoading(false)
+      return
+    }
     get(ref(db, 'hospitals'))
       .then((snap) => {
         if (!snap.exists()) {

@@ -89,5 +89,5 @@ export async function deletePrescription(
   prescriptionId: string
 ): Promise<void> {
   const rxRef = ref(db, `hospitals/${hospitalId}/prescriptions/${patientId}/${prescriptionId}`)
-  await remove(rxRef)
+  await update(rxRef, { isDeleted: true, deletedAt: new Date().toISOString() })
 }

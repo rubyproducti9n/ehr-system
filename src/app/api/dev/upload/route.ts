@@ -1,9 +1,9 @@
-import { requireDeveloper } from '@/lib/api-auth'
+import { requireAuth } from '@/lib/api-auth'
 import { NextRequest, NextResponse } from 'next/server'
 import { getHospitalBackendUrl } from '@/lib/server/getHospitalBackendUrl'
 
 export async function POST(req: NextRequest) {
-  const authCheck = await requireDeveloper(req)
+  const authCheck = await requireAuth(req)
   if ('response' in authCheck) return authCheck.response
 
   const email = req.headers.get('x-user-email')

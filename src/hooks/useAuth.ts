@@ -15,6 +15,7 @@ export function useAuth() {
   const setHospitalName = useAppStore((state) => state.setHospitalName)
   const setUserRole = useAppStore((state) => state.setUserRole)
   const setAvailableHospitals = useAppStore((state) => state.setAvailableHospitals)
+  const setIsDeactivated = useAppStore((state) => state.setIsDeactivated)
   const clearSession = useAppStore((state) => state.clearSession)
 
   useEffect(() => {
@@ -32,19 +33,6 @@ export function useAuth() {
         // Force refresh token to pick up any custom claim changes
         firebaseUser.getIdToken(true).catch(() => {})
 
-        // Debug log all possible locations in DB for role inspection (dev only)
-        if (process.env.NODE_ENV === 'development') {
-          console.log(`[useAuth] Listening to user: ${firebaseUser.uid} (${firebaseUser.email})`)
-          const debugPaths = [
-            `users/${firebaseUser.uid}`,
-            `users/${firebaseUser.uid}/role`,
-            `users/${firebaseUser.uid}/hospitals`,
-          ]
-          for (const p of debugPaths) {
-            get(ref(db, p)).then((s) => console.log(`[useAuth DB inspect] ${p}:`, s.exists() ? s.val() : 'NOT FOUND'))
-          }
-        }
-
         // Realtime listener for user record
         const userRef = ref(db, `users/${firebaseUser.uid}`)
         unsubscribeRole = onValue(
@@ -52,11 +40,78 @@ export function useAuth() {
           async (snap) => {
             if (snap.exists()) {
               const userData = snap.val()
-              const activeHospitalId = userData.activeHospitalId || userData.hospitalId || ''
-              const hospitalEntry = activeHospitalId && userData.hospitals ? userData.hospitals[activeHospitalId] : null
+              let activeHospitalId = userData.activeHospitalId || userData.hospitalId || ''
+              let hospitalEntry = activeHospitalId && userData.hospitals ? userData.hospitals[activeHospitalId] : null
+
+              // Build active available hospitals list (exclude deactivated/soft-deleted entries)
+              const activeHospitals = userData.hospitals
+                ? Object.entries(userData.hospitals)
+                    .filter(([, hdata]: [string, any]) => hdata?.isActive !== false && hdata?.isDeleted !== true)
+                    .map(([hid, hdata]: [string, any]) => ({
+                      hospitalId: hid,
+                      hospitalCode: hdata.hospitalCode ?? '',
+                      role: hdata.role ?? 'doctor',
+                    }))
+                : []
+
+              let isCurrentHospitalDeactivated =
+                hospitalEntry?.isActive === false ||
+                hospitalEntry?.isDeleted === true ||
+                userData.isActive === false ||
+                userData.isDeleted === true
+
+              // Also check staff record in the active hospital in case users/{uid}/isActive wasn't updated
+              if (!isCurrentHospitalDeactivated && activeHospitalId) {
+                try {
+                  const staffSnap = await get(ref(db, `hospitals/${activeHospitalId}/staff/${firebaseUser.uid}`))
+                  if (staffSnap.exists()) {
+                    const staffData = staffSnap.val()
+                    if (staffData.isActive === false || staffData.isDeleted === true) {
+                      isCurrentHospitalDeactivated = true
+                    }
+                  }
+                } catch {
+                  // Ignore staff read error
+                }
+              }
+
+              if (isCurrentHospitalDeactivated) {
+                // If only the current hospital entry is deactivated (not the user globally),
+                // switch to a DIFFERENT active hospital if one exists
+                const otherActiveHospitals = activeHospitals.filter(
+                  (h) => h.hospitalId !== activeHospitalId
+                )
+                if (
+                  userData.isActive !== false &&
+                  userData.isDeleted !== true &&
+                  otherActiveHospitals.length > 0
+                ) {
+                  activeHospitalId = otherActiveHospitals[0].hospitalId
+                  hospitalEntry = userData.hospitals[activeHospitalId]
+                } else {
+                  setIsDeactivated(true)
+                  setCurrentUser({
+                    uid: firebaseUser.uid,
+                    email: firebaseUser.email || '',
+                    displayName: userData.displayName || firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'User',
+                    role: 'doctor',
+                    hospitalId: '',
+                    hospitalCode: '',
+                  })
+                  setHospitalId(null)
+                  setHospitalCode(null)
+                  setHospitalName(null)
+                  setUserRole(null)
+                  setAvailableHospitals([])
+                  return
+                }
+              }
+
+              setIsDeactivated(false)
+
               // Check top-level role, nested hospitals role, or default to doctor
-              const role = userData.role || hospitalEntry?.role || 'doctor'
-              const hospitalCode = userData.activeHospitalCode || userData.hospitalCode || ''
+              const role = hospitalEntry?.role || userData.role || 'doctor'
+              const hospitalCode = hospitalEntry?.hospitalCode || userData.activeHospitalCode || userData.hospitalCode || ''
 
               if (process.env.NODE_ENV === 'development') {
                 console.log(`[useAuth onValue] role resolved to: "${role}" (userData.role: "${userData.role}", hospitalEntry.role: "${hospitalEntry?.role}")`)
@@ -75,18 +130,7 @@ export function useAuth() {
               setHospitalId(activeHospitalId || null)
               setHospitalCode(hospitalCode || null)
               setUserRole(role)
-
-              // Build available hospitals list if present
-              if (userData.hospitals) {
-                const availableHospitals = Object.entries(userData.hospitals).map(
-                  ([hid, hdata]: [string, any]) => ({
-                    hospitalId: hid,
-                    hospitalCode: hdata.hospitalCode ?? '',
-                    role: hdata.role ?? 'doctor',
-                  })
-                )
-                setAvailableHospitals(availableHospitals)
-              }
+              setAvailableHospitals(activeHospitals)
 
               if (activeHospitalId) {
                 try {

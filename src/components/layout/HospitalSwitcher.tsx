@@ -46,7 +46,7 @@ export function HospitalSwitcher({ collapsed = false }: HospitalSwitcherProps) {
 
   const isDevUser = isDeveloper(currentUser, realRole ?? userRole)
   const { hospitals: userHospitals, loading: userHospitalsLoading } = useAvailableHospitals()
-  const { hospitals: allHospitals, loading: allHospitalsLoading } = useAllHospitals()
+  const { hospitals: allHospitals, loading: allHospitalsLoading } = useAllHospitals(isDevUser)
   const [isSwitching, setIsSwitching] = useState(false)
 
   const hospitals = isDevUser

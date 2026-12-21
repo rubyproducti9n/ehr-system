@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ref, get, set } from 'firebase/database'
+import { ref, get, runTransaction } from 'firebase/database'
 import { db } from '@/lib/firebase'
 import { useAppStore } from '@/store/useAppStore'
 import { isDeveloper } from '@/lib/devAccess'
@@ -211,10 +211,11 @@ export default function HospitalProfilePage() {
 
     setSaving(true)
     try {
-      await set(ref(db, `hospitalProfiles/${hospitalId}`), {
+      await runTransaction(ref(db, `hospitalProfiles/${hospitalId}`), (current) => ({
+        ...(current || {}),
         ...profile,
         updatedAt: new Date().toISOString(),
-      })
+      }))
       toast({
         title: 'Hospital profile saved',
         description: 'Prescription header & settings updated successfully.',
@@ -249,11 +250,12 @@ export default function HospitalProfilePage() {
 
     setSavingDoctor(true)
     try {
-      await set(ref(db, `doctorProfiles/${selectedDoctorUid}`), {
+      await runTransaction(ref(db, `doctorProfiles/${selectedDoctorUid}`), (current) => ({
+        ...(current || {}),
         ...doctorProfile,
         uid: selectedDoctorUid,
         updatedAt: new Date().toISOString(),
-      })
+      }))
       toast({
         title: 'Doctor profile saved',
         description: 'Doctor prescription details updated.',

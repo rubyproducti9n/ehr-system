@@ -79,5 +79,5 @@ export async function deleteDocument(
   documentId: string
 ): Promise<void> {
   const docRef = ref(db, `hospitals/${hospitalId}/documents/${patientId}/${documentId}`)
-  await remove(docRef)
+  await update(docRef, { isDeleted: true, deletedAt: new Date().toISOString() })
 }

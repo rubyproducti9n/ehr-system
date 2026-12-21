@@ -38,11 +38,18 @@ export function ProviderDialog({
   provider,
 }: ProviderDialogProps) {
   const hospitalId = useAppStore((state) => state.hospitalId)
+  const hospitalName = useAppStore((state) => state.hospitalName)
   const currentUser = useAppStore((state) => state.currentUser)
   const userRole = useAppStore((state) => state.userRole)
   const isEdit = !!provider
   const { toast } = useToast()
-  const { facilities, loading: facilitiesLoading } = useFacilities()
+  const { facilities: rawFacilities, loading: facilitiesLoading } = useFacilities()
+  const facilities =
+    rawFacilities.length > 0
+      ? rawFacilities
+      : hospitalId
+      ? [{ id: hospitalId, name: hospitalName || 'Main Hospital' }]
+      : []
 
   const [name, setName] = useState('')
   const [specialty, setSpecialty] = useState('')

@@ -16,13 +16,15 @@ export function useBackendHealth(
   userRole?: string | null,
   hospitalId?: string | null
 ): BackendHealth {
-  const [status, setStatus] = useState<'checking' | 'online' | 'offline'>('checking')
+  const [status, setStatus] = useState<'checking' | 'online' | 'offline'>('offline')
   const [modelName, setModelName] = useState<string | null>(null)
   const [gpuLayers, setGpuLayers] = useState<number | null>(null)
   const [ocrReady, setOcrReady] = useState<boolean>(false)
   const [lastChecked, setLastChecked] = useState<Date | null>(null)
 
   const checkHealth = useCallback(async () => {
+    setStatus('offline')
+    return
     if (!userEmail) return
 
     try {

@@ -3,7 +3,7 @@
 import React, { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ref, set, update } from 'firebase/database'
-import { db } from '@/lib/firebase'
+import { db, auth } from '@/lib/firebase'
 import { useAppStore } from '@/store/useAppStore'
 import { isDeveloper } from '@/lib/devAccess'
 import { usePendingHospitals, PendingHospital } from '@/hooks/usePendingHospitals'
@@ -134,8 +134,11 @@ export default function DevConsolePage() {
         },
       })
 
-      // 3. Register hospitalCode lookup
+      // 3. Register hospitalCode lookup & store on pendingHospitals record
       await set(ref(db, `hospitalCodes/${hospitalCode}`), selectedHospital.id)
+      await update(ref(db, `pendingHospitals/${selectedHospital.id}`), {
+        hospitalCode,
+      })
 
       // 4. Create billing node
       await set(ref(db, `hospitals/${selectedHospital.id}/billing`), {
@@ -159,9 +162,13 @@ export default function DevConsolePage() {
 
       // 5. Create Firebase Auth account and user profile via API route
       if (selectedHospital.adminPassword) {
+        const token = await auth.currentUser?.getIdToken()
         const res = await fetch('/api/admin/create-hospital-user', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
           body: JSON.stringify({
             email: selectedHospital.adminEmail,
             password: selectedHospital.adminPassword,
@@ -284,6 +291,25 @@ export default function DevConsolePage() {
               <span className="text-muted-foreground">Ref ID:</span>{' '}
               <span className="font-mono text-xs text-slate-600">{hospital.id}</span>
             </div>
+            {(hospital as any).hospitalCode && (
+              <div className="sm:col-span-2 flex items-center justify-between gap-2 pt-1 mt-1 border-t border-slate-200/80">
+                <div>
+                  <span className="text-muted-foreground">Hospital ID:</span>{' '}
+                  <span className="font-mono font-semibold text-emerald-700">
+                    {(hospital as any).hospitalCode}
+                  </span>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs"
+                  onClick={() => navigator.clipboard.writeText((hospital as any).hospitalCode)}
+                >
+                  Copy Hospital ID
+                </Button>
+              </div>
+            )}
             {hospital.rejectionReason && (
               <div className="col-span-full pt-1 text-destructive">
                 <span className="font-semibold">Rejection Reason:</span> {hospital.rejectionReason}

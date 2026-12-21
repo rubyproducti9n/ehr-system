@@ -177,31 +177,6 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Backend Offline Info Notice — Neutral medical style */}
-      {backendStatus === 'offline' && (
-        <div className="rounded-lg border border-border bg-card p-4 flex items-start gap-3">
-          <div className="h-8 w-8 rounded-full bg-muted flex items-center justify-center flex-shrink-0 mt-0.5">
-            <Stethoscope className="h-4 w-4 text-muted-foreground" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-foreground">
-              Smart Features are Restricted
-            </p>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Document analysis, smart search, and voice transcription are restricted. Contact Us to know more.
-            </p>
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="flex-shrink-0 text-xs"
-            onClick={() => setLearnMoreOpen(true)}
-          >
-            Learn more
-          </Button>
-        </div>
-      )}
-
       {/* Header Info */}
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">

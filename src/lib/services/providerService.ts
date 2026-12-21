@@ -84,7 +84,7 @@ export async function updateProvider(
 // Delete
 export async function deleteProvider(hospitalId: string, id: string): Promise<void> {
   const providerRef = ref(db, `hospitals/${hospitalId}/providers/${id}`)
-  await remove(providerRef)
+  await update(providerRef, { isDeleted: true, deletedAt: new Date().toISOString() })
 }
 
 // Check if email is already registered under a different hospital
@@ -124,5 +124,5 @@ export async function registerProviderEmail(
 // Remove email from global lookup — call after provider is deleted
 export async function unregisterProviderEmail(email: string): Promise<void> {
   const encoded = encodeEmailForFirebase(email)
-  await remove(ref(db, `providerEmails/${encoded}`))
+  await update(ref(db, `providerEmails/${encoded}`, { isDeleted: true, deletedAt: new Date().toISOString() }))
 }

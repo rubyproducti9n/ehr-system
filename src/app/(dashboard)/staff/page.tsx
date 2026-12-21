@@ -24,6 +24,8 @@ import { updateStaffRole, deactivateStaffMember, reactivateStaffMember } from '@
 import { writeActivityLog, buildPerformedBy } from '@/lib/services/activityLogService'
 import { formatDate, cn } from '@/lib/utils'
 import { useToast } from '@/hooks/use-toast'
+import { ref, push, set } from 'firebase/database'
+import { db } from '@/lib/firebase'
 import { SortableHeader, SortDirection } from '@/components/shared/SortableHeader'
 import { exportTableToPdf } from '@/lib/pdfExport'
 import { Button } from '@/components/ui/button'
@@ -52,6 +54,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogFooter,
 } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/shared/EmptyState'
 
@@ -66,14 +69,22 @@ export default function StaffManagementPage() {
   const { toast } = useToast()
 
   useEffect(() => {
-    if (!userRole) {
-      router.replace('/')
+    if (userRole !== 'super_admin') {
+      router.replace('/dashboard')
     }
   }, [userRole, router])
 
   const [copiedCode, setCopiedCode] = useState(false)
   const [copiedDialogCode, setCopiedDialogCode] = useState(false)
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false)
+  const [confirmDeactivate, setConfirmDeactivate] = useState<StaffMember | null>(null)
+  const [confirmRoleChange, setConfirmRoleChange] = useState<{
+    member: StaffMember
+    newRole: StaffMember['role']
+  } | null>(null)
+  const [inviteRole, setInviteRole] = useState<'doctor' | 'receptionist'>('receptionist')
+  const [generatingInvite, setGeneratingInvite] = useState(false)
+  const [copiedInviteLink, setCopiedInviteLink] = useState(false)
 
   // Action states
   const [deactivatingUid, setDeactivatingUid] = useState<string | null>(null)
@@ -282,9 +293,18 @@ export default function StaffManagementPage() {
 
   // Determine which roles the caller can assign
   const getAssignableRoles = (member: StaffMember): StaffMember['role'][] => {
-    if (userRole === 'super_admin' || userRole === 'dev') {
-      // Super admin / Dev can assign admin, doctor, receptionist, dev (cannot assign super_admin)
+    if (userRole === 'dev') {
+      // Dev can assign admin, doctor, receptionist, dev (cannot assign super_admin)
       return (['admin', 'doctor', 'receptionist', 'dev'] as StaffMember['role'][]).filter(
+        (r) => r !== member.role
+      )
+    }
+    if (userRole === 'super_admin') {
+      // Super admin can only change roles to doctor or receptionist (never dev)
+      if (member.role === 'super_admin' || member.role === 'dev') {
+        return []
+      }
+      return (['doctor', 'receptionist'] as StaffMember['role'][]).filter(
         (r) => r !== member.role
       )
     }
@@ -343,6 +363,10 @@ export default function StaffManagementPage() {
 
   const canManage = hasPermission(userRole, 'canManageStaff')
   const isSuperAdminOrDev = userRole === 'super_admin' || userRole === 'dev'
+
+  if (userRole !== 'super_admin') {
+    return null
+  }
 
   return (
     <div className="space-y-6">
@@ -588,7 +612,7 @@ export default function StaffManagementPage() {
                             <Button
                               size="sm"
                               variant="destructive"
-                              onClick={() => handleDeactivate(member)}
+                              onClick={() => setConfirmDeactivate(member)}
                               disabled={isBusy}
                               className="h-7 px-2 text-xs"
                               autoFocus
@@ -626,7 +650,7 @@ export default function StaffManagementPage() {
                                   {assignableRoles.map((r) => (
                                     <DropdownMenuItem
                                       key={r}
-                                      onClick={() => handleRoleChange(member, r)}
+                                      onClick={() => setConfirmRoleChange({ member, newRole: r })}
                                       className="cursor-pointer capitalize text-xs"
                                     >
                                       {r.replace('_', ' ')}
@@ -714,6 +738,76 @@ export default function StaffManagementPage() {
               </div>
             </div>
 
+            {/* Role-Locked Invite Link */}
+            <div className="rounded-lg border p-4 space-y-3">
+              <div className="space-y-1">
+                <span className="text-xs font-semibold text-foreground">
+                  Or Generate Role-Locked Invite Link
+                </span>
+                <p className="text-[11px] text-muted-foreground">
+                  Locks the staff member&apos;s role so they cannot change it during registration.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={inviteRole}
+                  onChange={(e) => setInviteRole(e.target.value as 'doctor' | 'receptionist')}
+                  className="flex h-9 flex-1 rounded-md border border-input bg-background px-3 py-1 text-xs"
+                >
+                  <option value="receptionist">Receptionist</option>
+                  <option value="doctor">Doctor</option>
+                </select>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={generatingInvite || !hospitalId || !hospitalCode}
+                  onClick={async () => {
+                    if (!hospitalId || !hospitalCode || !currentUser?.uid) return
+                    setGeneratingInvite(true)
+                    try {
+                      const inviteRef = push(ref(db, 'staffInvites'))
+                      const inviteId = inviteRef.key
+                      await set(inviteRef, {
+                        hospitalId,
+                        hospitalCode,
+                        role: inviteRole,
+                        createdBy: currentUser.uid,
+                        createdAt: new Date().toISOString(),
+                        used: false,
+                      })
+                      const link = `${window.location.origin}/register/staff?invite=${inviteId}`
+                      await navigator.clipboard.writeText(link)
+                      setCopiedInviteLink(true)
+                      setTimeout(() => setCopiedInviteLink(false), 2500)
+                      toast({
+                        title: 'Invite link copied',
+                        description: `Role-locked ${inviteRole} invite link copied to clipboard.`,
+                      })
+                    } catch (err: any) {
+                      toast({
+                        title: 'Failed to generate invite',
+                        description: err?.message || 'Could not create invite link.',
+                        variant: 'destructive',
+                      })
+                    } finally {
+                      setGeneratingInvite(false)
+                    }
+                  }}
+                  className="gap-1.5 text-xs"
+                >
+                  {copiedInviteLink ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" /> Copied Link
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" /> Copy Invite Link
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+
             <div className="rounded-lg border bg-card p-3 space-y-2 text-xs text-muted-foreground">
               <p className="font-semibold text-foreground">Instructions for new staff:</p>
               <ol className="list-decimal list-inside space-y-1 text-[11px] leading-relaxed">
@@ -729,6 +823,82 @@ export default function StaffManagementPage() {
               </ol>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirm Deactivate Dialog */}
+      <Dialog
+        open={!!confirmDeactivate}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDeactivate(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Confirm Staff Deactivation</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to deactivate{' '}
+              <span className="font-medium text-foreground">
+                {confirmDeactivate?.displayName || confirmDeactivate?.email}
+              </span>
+              ? Their account will be deleted and they will no longer be able to access this hospital.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" onClick={() => setConfirmDeactivate(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={async () => {
+                if (!confirmDeactivate) return
+                const target = confirmDeactivate
+                setConfirmDeactivate(null)
+                await handleDeactivate(target)
+              }}
+            >
+              Deactivate
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirm Role Change Dialog */}
+      <Dialog
+        open={!!confirmRoleChange}
+        onOpenChange={(open) => {
+          if (!open) setConfirmRoleChange(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Confirm Role Change</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to change{' '}
+              <span className="font-medium text-foreground">
+                {confirmRoleChange?.member.displayName || confirmRoleChange?.member.email}
+              </span>
+              &apos;s role from{' '}
+              <span className="font-medium text-foreground">{confirmRoleChange?.member.role}</span>{' '}
+              to{' '}
+              <span className="font-medium text-foreground">{confirmRoleChange?.newRole}</span>?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" onClick={() => setConfirmRoleChange(null)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={async () => {
+                if (!confirmRoleChange) return
+                const { member, newRole } = confirmRoleChange
+                setConfirmRoleChange(null)
+                await handleRoleChange(member, newRole)
+              }}
+            >
+              Confirm Change
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

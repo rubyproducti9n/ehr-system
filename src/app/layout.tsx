@@ -41,8 +41,54 @@ const ibmPlexMono = IBM_Plex_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'My Aarogyam',
-  description: 'Next-Generation AI-Powered Electronic Health Records Platform',
+  title: {
+    default: 'My Aarogyam',
+    template: '%s | My Aarogyam',
+  },
+  description:
+    'Unified patient records, instant A4 digital prescriptions, smart scheduling, and AI-assisted document extraction—built for modern clinics and multi-hospital teams.',
+  keywords: [
+    'My Aarogyam',
+    'EHR platform',
+    'electronic health records',
+    'digital prescriptions',
+    'hospital management',
+    'clinic management software',
+    'patient records',
+    'medical scheduling',
+  ],
+  authors: [{ name: 'My Aarogyam' }],
+  creator: 'My Aarogyam',
+  publisher: 'My Aarogyam',
+  robots: {
+    index: true,
+    follow: true,
+  },
+  icons: {
+    icon: '/logo.png?v=2',
+    shortcut: '/logo.png?v=2',
+    apple: '/logo.png?v=2',
+  },
+  openGraph: {
+    type: 'website',
+    siteName: 'My Aarogyam',
+    title: 'My Aarogyam',
+    description:
+      'Unified patient records, instant A4 digital prescriptions, smart scheduling, and AI-assisted document extraction—built for modern clinics and multi-hospital teams.',
+    images: [
+      {
+        url: '/logo.png',
+        alt: 'My Aarogyam Logo',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'My Aarogyam',
+    description:
+      'Unified patient records, instant A4 digital prescriptions, smart scheduling, and AI-assisted document extraction—built for modern clinics and multi-hospital teams.',
+    images: ['/logo.png'],
+  },
 }
 
 export default function RootLayout({

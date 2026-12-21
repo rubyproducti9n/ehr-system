@@ -30,7 +30,7 @@ export function useProviders(): {
 
     try {
       unsubscribe = subscribeToProviders(hospitalId, (data) => {
-        setProviders(data)
+        setProviders(data.filter((item: any) => !item.isDeleted))
         setLoading(false)
       })
     } catch (err: unknown) {

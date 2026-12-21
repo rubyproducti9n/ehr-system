@@ -34,12 +34,16 @@ import {
 } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { useRouter } from 'next/navigation'
+import { ref, get } from 'firebase/database'
+import { db } from '@/lib/firebase'
+import { isDeveloper } from '@/lib/devAccess'
 
 export default function FacilitiesPage() {
   const router = useRouter()
   const hospitalId = useAppStore((state) => state.hospitalId)
   const userRole = useAppStore((state) => state.userRole)
   const currentUser = useAppStore((state) => state.currentUser)
+  const availableHospitals = useAppStore((state) => state.availableHospitals)
   const isSuperAdminOrDev = userRole === 'super_admin' || userRole === 'dev'
   const { facilities, loading, error } = useFacilities()
   const { toast } = useToast()
@@ -54,6 +58,7 @@ export default function FacilitiesPage() {
     null
   )
   const [deleting, setDeleting] = useState(false)
+  const [limitDialogOpen, setLimitDialogOpen] = useState(false)
   const [sortField, setSortField] = useState<string | null>(null)
   const [sortDirection, setSortDirection] = useState<SortDirection>(null)
 
@@ -208,9 +213,27 @@ export default function FacilitiesPage() {
             Download PDF
           </Button>
           {isSuperAdminOrDev && (
-            <Button onClick={handleOpenAdd} className='gap-2'>
+            <Button
+              onClick={async () => {
+                if (!isDeveloper(currentUser, userRole) && currentUser?.uid) {
+                  try {
+                    const snap = await get(ref(db, `accountLimits/${currentUser.uid}/maxHospitals`))
+                    const maxHospitals = snap.exists() && typeof snap.val() === 'number' ? snap.val() : 1
+                    const currentCount = Math.max(availableHospitals.length, facilities.length)
+                    if (currentCount >= maxHospitals) {
+                      setLimitDialogOpen(true)
+                      return
+                    }
+                  } catch {
+                    // Fall through if check fails
+                  }
+                }
+                handleOpenAdd()
+              }}
+              className='gap-2'
+            >
               <Plus className='h-4 w-4' />
-              + Add Hospital
+              Add Hospital
             </Button>
           )}
         </div>
@@ -419,6 +442,25 @@ export default function FacilitiesPage() {
               autoFocus
             >
               {deleting ? 'Removing...' : 'Delete'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {/* Hospital Limit Reached Dialog */}
+      <Dialog open={limitDialogOpen} onOpenChange={setLimitDialogOpen}>
+        <DialogContent className='sm:max-w-md'>
+          <DialogHeader>
+            <DialogTitle>Hospital limit reached</DialogTitle>
+            <DialogDescription className='pt-2'>
+              Your current plan supports 1 hospital. To manage multiple hospitals from a single console, please contact us to extend your plan.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className='gap-2 sm:gap-0'>
+            <Button variant='outline' onClick={() => setLimitDialogOpen(false)}>
+              Close
+            </Button>
+            <Button asChild>
+              <a href='tel:+918888214824'>Contact Us (+91 88882 14824)</a>
             </Button>
           </DialogFooter>
         </DialogContent>
