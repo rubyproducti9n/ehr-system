@@ -70,7 +70,7 @@ export function HomeBottomSections({
             <BrandEyebrow>Product updates</BrandEyebrow>
             <h2
               style={{
-                fontFamily: 'var(--font-display)',
+                fontFamily: 'var(--font-fraunces), Georgia, serif',
                 fontSize: 'clamp(2rem, 3.6vw, 3.25rem)',
                 lineHeight: 1.08,
                 fontWeight: 400,
@@ -97,7 +97,7 @@ export function HomeBottomSections({
                 </p>
                 <h3
                   style={{
-                    fontFamily: 'var(--font-display)',
+                    fontFamily: 'var(--font-fraunces), Georgia, serif',
                     fontSize: '1.5rem',
                     fontWeight: 400,
                     letterSpacing: '-0.02em',
@@ -152,7 +152,7 @@ export function HomeBottomSections({
 
             <h2
               style={{
-                fontFamily: 'var(--font-display)',
+                fontFamily: 'var(--font-fraunces), Georgia, serif',
                 fontSize: 'clamp(2rem, 3.6vw, 3.25rem)',
                 lineHeight: 1.08,
                 fontWeight: 400,
@@ -207,7 +207,7 @@ export function HomeBottomSections({
                   <span
                     className="inline-block pr-2"
                     style={{
-                      fontFamily: 'var(--font-display)',
+                      fontFamily: 'var(--font-fraunces), Georgia, serif',
                       fontSize: '2.5rem',
                       lineHeight: 1,
                       fontWeight: 400,
@@ -219,7 +219,7 @@ export function HomeBottomSections({
                   </span>
                   <h3
                     style={{
-                      fontFamily: 'var(--font-display)',
+                      fontFamily: 'var(--font-fraunces), Georgia, serif',
                       fontSize: '1.25rem',
                       fontWeight: 400,
                       color: 'var(--paper)',
@@ -242,7 +242,7 @@ export function HomeBottomSections({
         <div className="max-w-2xl mx-auto text-center space-y-5">
           <h2
             style={{
-              fontFamily: 'var(--font-display)',
+              fontFamily: 'var(--font-fraunces), Georgia, serif',
               fontSize: 'clamp(2rem, 3.6vw, 3.25rem)',
               lineHeight: 1.08,
               fontWeight: 400,
@@ -284,7 +284,7 @@ export function HomeBottomSections({
               <div
                 className="inline-flex items-center gap-2.5"
                 style={{
-                  fontFamily: 'var(--font-display)',
+                  fontFamily: 'var(--font-fraunces), Georgia, serif',
                   fontWeight: 500,
                   fontSize: '20px',
                   color: 'var(--ink)',

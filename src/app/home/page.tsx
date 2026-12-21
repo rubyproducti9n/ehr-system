@@ -190,7 +190,10 @@ export default function PublicHomePage() {
   const currentTab = WORKFLOW_TABS.find((t) => t.id === activeTab) || WORKFLOW_TABS[0]
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-slate-900 font-sans">
+    <div
+      className="min-h-screen flex flex-col bg-white text-slate-900 font-sans"
+      style={{ fontFamily: 'var(--font-dm-sans), sans-serif' }}
+    >
       <style jsx global>{`
         html {
           scroll-behavior: smooth;

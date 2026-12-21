@@ -94,15 +94,16 @@ export function BrandButton({
     'brand-focus inline-flex items-center justify-center gap-2 text-sm font-medium transition-colors duration-150 ease-out'
 
   if (variant === 'link') {
+    const linkStyle: React.CSSProperties = { fontFamily: 'var(--font-dm-sans), sans-serif' }
     if (href) {
       return (
-        <Link href={href} className={cn('brand-focus brand-text-link text-sm', className)}>
+        <Link href={href} style={linkStyle} className={cn('brand-focus brand-text-link text-sm', className)}>
           {children}
         </Link>
       )
     }
     return (
-      <button type="button" className={cn('brand-focus brand-text-link text-sm', className)} {...props}>
+      <button type="button" style={linkStyle} className={cn('brand-focus brand-text-link text-sm', className)} {...props}>
         {children}
       </button>
     )
@@ -111,12 +112,14 @@ export function BrandButton({
   const variantStyle: React.CSSProperties =
     variant === 'primary'
       ? {
+          fontFamily: 'var(--font-dm-sans), sans-serif',
           backgroundColor: 'var(--cypress)',
           color: 'var(--paper)',
           borderRadius: 'var(--radius-control)',
           border: '1px solid var(--cypress)',
         }
       : {
+          fontFamily: 'var(--font-dm-sans), sans-serif',
           backgroundColor: 'transparent',
           color: 'var(--ink)',
           borderRadius: 'var(--radius-control)',

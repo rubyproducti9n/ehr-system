@@ -108,8 +108,11 @@ export function Sidebar({ mobileOpen = false, onMobileOpenChange }: SidebarProps
                 <span className="text-sm font-bold text-foreground truncate block leading-tight font-lato tracking-tight">
                   EHR Platform
                 </span>
-                <span className="text-[10px] text-muted-foreground truncate block leading-tight font-medium mt-0.5">
-                  Powered by MyAarogyam
+                <span
+                  style={{ fontFamily: 'var(--font-fraunces), Georgia, serif' }}
+                  className="text-[11px] text-muted-foreground truncate block leading-tight font-medium tracking-[-0.02em] mt-0.5"
+                >
+                  Powered by My Aarogyam
                 </span>
               </div>
             </div>

@@ -176,7 +176,7 @@ export function HomeHeroHeader({
             href="/home"
             className="brand-focus inline-flex items-center gap-2.5 shrink-0"
             style={{
-              fontFamily: 'var(--font-display)',
+              fontFamily: 'var(--font-fraunces), Georgia, serif',
               fontWeight: 500,
               fontSize: '20px',
               color: 'var(--ink)',
@@ -330,7 +330,7 @@ export function HomeHeroHeader({
             <h1
               className="ma-rise ma-delay-1"
               style={{
-                fontFamily: 'var(--font-display)',
+                fontFamily: 'var(--font-fraunces), Georgia, serif',
                 fontWeight: 400,
                 fontSize: 'clamp(2.25rem, 5vw, 4.5rem)',
                 lineHeight: 1.04,
@@ -454,7 +454,7 @@ export function HomeHeroHeader({
                 <div>
                   <p
                     style={{
-                      fontFamily: 'var(--font-display)',
+                      fontFamily: 'var(--font-fraunces), Georgia, serif',
                       fontSize: '15px',
                       fontWeight: 500,
                       color: 'var(--cypress)',
@@ -491,7 +491,7 @@ export function HomeHeroHeader({
               <div className="space-y-2.5">
                 <p
                   style={{
-                    fontFamily: 'var(--font-display)',
+                    fontFamily: 'var(--font-fraunces), Georgia, serif',
                     fontSize: '1.35rem',
                     fontStyle: 'italic',
                     color: 'var(--cypress)',

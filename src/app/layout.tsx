@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import localFont from 'next/font/local'
-import { Lato, Fraunces, Instrument_Sans, IBM_Plex_Mono } from 'next/font/google'
+import { Lato, Fraunces, Instrument_Sans, IBM_Plex_Mono, DM_Sans } from 'next/font/google'
 import { Suspense } from 'react'
 import { TopProgressBar } from '@/components/layout/TopProgressBar'
 import './globals.css'
@@ -37,6 +37,12 @@ const ibmPlexMono = IBM_Plex_Mono({
   subsets: ['latin'],
   weight: ['400', '500'],
   variable: '--font-ibm-plex-mono',
+  display: 'swap',
+})
+const dmSans = DM_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-dm-sans',
   display: 'swap',
 })
 
@@ -99,7 +105,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${geistSans.variable} ${geistMono.variable} ${lato.variable} ${fraunces.variable} ${instrumentSans.variable} ${ibmPlexMono.variable} antialiased min-h-screen font-sans`}
+        className={`${geistSans.variable} ${geistMono.variable} ${lato.variable} ${fraunces.variable} ${instrumentSans.variable} ${ibmPlexMono.variable} ${dmSans.variable} antialiased min-h-screen font-sans`}
       >
         <Suspense fallback={null}>
           <TopProgressBar />
