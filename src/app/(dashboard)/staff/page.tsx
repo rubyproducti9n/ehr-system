@@ -22,7 +22,8 @@ import { useAppStore } from '@/store/useAppStore'
 import { hasPermission } from '@/lib/roles'
 import { updateStaffRole, deactivateStaffMember, reactivateStaffMember } from '@/lib/services/authService'
 import { writeActivityLog, buildPerformedBy } from '@/lib/services/activityLogService'
-import { formatDate, cn } from '@/lib/utils'
+import { formatDate, formatDisplayName, cn } from '@/lib/utils'
+import { getFriendlyErrorMessage } from '@/lib/errorMessages'
 import { useToast } from '@/hooks/use-toast'
 import { ref, push, set } from 'firebase/database'
 import { db } from '@/lib/firebase'
@@ -203,7 +204,7 @@ export default function StaffManagementPage() {
       toast({
         variant: 'destructive',
         title: 'Error updating role',
-        description: err instanceof Error ? err.message : 'Failed to update role.',
+        description: getFriendlyErrorMessage(err, 'Unable to update staff role. Please try again.'),
       })
     } finally {
       setActionInProgress(null)
@@ -248,7 +249,7 @@ export default function StaffManagementPage() {
       toast({
         variant: 'destructive',
         title: 'Error deactivating staff',
-        description: err instanceof Error ? err.message : 'Failed to deactivate staff member.',
+        description: getFriendlyErrorMessage(err, 'Unable to deactivate staff member. Please try again.'),
       })
     } finally {
       setActionInProgress(null)
@@ -284,7 +285,7 @@ export default function StaffManagementPage() {
       toast({
         variant: 'destructive',
         title: 'Error reactivating staff',
-        description: err instanceof Error ? err.message : 'Failed to reactivate staff member.',
+        description: getFriendlyErrorMessage(err, 'Unable to reactivate staff member. Please try again.'),
       })
     } finally {
       setActionInProgress(null)
@@ -553,7 +554,7 @@ export default function StaffManagementPage() {
                     <TableCell>
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-foreground">
-                          {member.displayName || 'Unnamed Staff'}
+                          {formatDisplayName(member.displayName) || 'Unnamed Staff'}
                         </span>
                         {member.uid === currentUser?.uid && (
                           <span className="text-xs bg-primary/10 text-primary border border-primary/20 rounded px-1.5 py-0.5 font-medium">

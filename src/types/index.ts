@@ -222,6 +222,15 @@ export type ActivityAction =
   | 'auth.register_hospital'
   | 'auth.register_staff'
 
+export type ActivityCategory = 'staff' | 'patient' | 'security' | 'system' | 'other'
+export type ActivitySeverity = 'info' | 'warning' | 'critical'
+export type ActivityStatus = 'success' | 'failed'
+
+export interface ActivityChangeEntry {
+  from: string | number | boolean | null
+  to: string | number | boolean | null
+}
+
 export interface ActivityLog {
   id: string
   timestamp: string
@@ -239,6 +248,25 @@ export interface ActivityLog {
   }
   summary: string       // plain English one-line description
   metadata?: Record<string, any>  // optional extra context — old value, new value, etc
+  // Extended additive fields (all optional/nullable for backward compatibility)
+  category?: ActivityCategory | null
+  severity?: ActivitySeverity | null
+  status?: ActivityStatus | null
+  actor_id?: string | null
+  actor_name?: string | null
+  actor_email?: string | null
+  actor_role?: string | null
+  target_type?: string | null
+  target_id?: string | null
+  target_name?: string | null
+  changes?: Record<string, ActivityChangeEntry> | null
+  ip_address?: string | null
+  user_agent?: string | null
+  browser?: string | null
+  os?: string | null
+  session_id?: string | null
+  request_id?: string | null
+  group_key?: string | null
 }
 
 

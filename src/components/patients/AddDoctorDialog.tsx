@@ -35,8 +35,15 @@ export function AddDoctorDialog({
   onDoctorAdded,
 }: AddDoctorDialogProps) {
   const hospitalId = useAppStore((state) => state.hospitalId)
+  const hospitalName = useAppStore((state) => state.hospitalName)
   const { toast } = useToast()
-  const { facilities, loading: facilitiesLoading } = useFacilities()
+  const { facilities: rawFacilities, loading: facilitiesLoading } = useFacilities()
+  const facilities =
+    rawFacilities.length > 0
+      ? rawFacilities
+      : hospitalId
+      ? [{ id: hospitalId, name: hospitalName || 'Main Hospital' } as any]
+      : []
 
   const [name, setName] = useState('')
   const [specialty, setSpecialty] = useState('')

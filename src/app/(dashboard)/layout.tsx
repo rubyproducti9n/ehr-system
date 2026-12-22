@@ -25,6 +25,8 @@ import { SuspendOverlay } from "@/components/billing/SuspendOverlay"
 import { TrialExpiryDialog } from "@/components/billing/TrialExpiryDialog"
 import { hasAcknowledgedDialogToday, setDialogAcknowledgedToday } from "@/lib/billingStorage"
 import { BillingProvider } from "@/context/BillingContext"
+import { hasPermission } from "@/lib/roles"
+import { getLastSeenKey, initLastSeenIfMissing, readLastSeen } from "@/lib/activityLastSeen"
 import {
   Dialog,
   DialogContent,
@@ -115,6 +117,67 @@ export default function DashboardLayout({
   const setAvailableHospitals = useAppStore((state) => state.setAvailableHospitals)
   const isHospitalSwitching = useAppStore((state) => state.isHospitalSwitching)
   const isDeactivated = useAppStore((state) => state.isDeactivated)
+  const setNewActivityCount = useAppStore((state) => state.setNewActivityCount)
+
+  useEffect(() => {
+    if (!currentUser?.uid || !hospitalId || !hasPermission(userRole, 'canViewActivityLog')) {
+      setNewActivityCount(0)
+      return
+    }
+
+    const { initialized } = initLastSeenIfMissing(hospitalId, currentUser.uid)
+    if (initialized) {
+      setNewActivityCount(0)
+    }
+
+    const fetchNewCount = async () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
+      if (pathname === '/activity') {
+        setNewActivityCount(0)
+        return
+      }
+      const since = readLastSeen(hospitalId, currentUser.uid)
+      if (!since) return
+      try {
+        const token = await auth.currentUser?.getIdToken()
+        if (!token) return
+        const res = await fetch(
+          `/api/activity-log/new-count?since=${encodeURIComponent(since)}&hospitalId=${encodeURIComponent(hospitalId)}`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        )
+        if (res.ok) {
+          const data = await res.json()
+          if (typeof data.count === 'number') {
+            setNewActivityCount(data.count)
+          }
+        }
+      } catch {
+        // Ignore polling errors
+      }
+    }
+
+    fetchNewCount()
+    const interval = setInterval(fetchNewCount, 60000)
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        fetchNewCount()
+      }
+    }
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === getLastSeenKey(hospitalId, currentUser.uid)) {
+        setNewActivityCount(0)
+      }
+    }
+
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('storage', onStorage)
+    return () => {
+      clearInterval(interval)
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('storage', onStorage)
+    }
+  }, [currentUser?.uid, hospitalId, userRole, pathname, setNewActivityCount])
 
   const isSuperAdmin = (userRole as string) === 'super_admin' || (userRole as string) === 'superAdmin'
 
@@ -350,6 +413,33 @@ export default function DashboardLayout({
               </div>
             )}
             <div className="p-4 sm:p-6">
+              {(() => {
+                const BREADCRUMB_LABELS: Record<string, string> = {
+                  '/patients': 'Patients',
+                  '/prescriptions': 'Prescriptions',
+                  '/scheduling': 'Scheduling',
+                  '/providers': 'Providers',
+                  '/facilities': 'Hospitals',
+                  '/medications': 'Medication',
+                  '/staff': 'Staff',
+                  '/activity': 'Activity Log',
+                  '/settings': 'Settings',
+                  '/hospital-profile': 'Hospital Profile',
+                }
+                const matched = Object.keys(BREADCRUMB_LABELS).find(
+                  (p) => pathname === p || pathname.startsWith(`${p}/`)
+                )
+                if (!matched) return null
+                return (
+                  <nav aria-label="Breadcrumb" className="mb-4 text-xs text-muted-foreground">
+                    <a href="/dashboard" className="hover:text-foreground">
+                      Dashboard
+                    </a>
+                    <span className="mx-1.5">/</span>
+                    <span className="text-foreground">{BREADCRUMB_LABELS[matched]}</span>
+                  </nav>
+                )
+              })()}
               <ErrorBoundary>{children}</ErrorBoundary>
             </div>
           </main>

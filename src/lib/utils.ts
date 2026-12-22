@@ -5,6 +5,16 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+// Capitalize first letter of each word in a user name (e.g. "riya sharma" -> "Riya Sharma")
+export function formatDisplayName(name?: string | null): string {
+  if (!name) return ''
+  return name
+    .trim()
+    .split(/\s+/)
+    .map((part) => (part ? part[0].toUpperCase() + part.slice(1).toLowerCase() : ''))
+    .join(' ')
+}
+
 // Format ISO date string to "14 Sep 2026"
 export function formatDate(isoString: string | null): string {
   if (!isoString) return '—'

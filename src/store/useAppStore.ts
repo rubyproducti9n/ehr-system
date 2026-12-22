@@ -41,6 +41,8 @@ interface AppStore {
   setIsHospitalSwitching: (switching: boolean) => void
   isDeactivated: boolean
   setIsDeactivated: (deactivated: boolean) => void
+  newActivityCount: number
+  setNewActivityCount: (count: number) => void
   clearSession: () => void
 }
 
@@ -86,6 +88,8 @@ export const useAppStore = create<AppStore>()(
       setIsHospitalSwitching: (switching) => set({ isHospitalSwitching: switching }),
       isDeactivated: false,
       setIsDeactivated: (deactivated) => set({ isDeactivated: deactivated }),
+      newActivityCount: 0,
+      setNewActivityCount: (count) => set({ newActivityCount: count }),
       featureFlags: null,
       setFeatureFlags: (flags) => {
         if (Array.isArray(flags)) {

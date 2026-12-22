@@ -5,11 +5,13 @@ import { Loader2 } from 'lucide-react'
 import { Appointment } from '@/types'
 import { usePatients } from '@/hooks/usePatients'
 import { useProviders } from '@/hooks/useProviders'
+import { useHospitalStaff } from '@/hooks/useHospitalStaff'
 import { useFacilities } from '@/hooks/useFacilities'
 import { createAppointment, updateAppointment } from '@/lib/services/appointmentService'
 import { writeActivityLog, buildPerformedBy } from '@/lib/services/activityLogService'
 import { useToast } from '@/hooks/use-toast'
 import { useAppStore } from '@/store/useAppStore'
+import { addDrPrefix, formatDisplayName } from '@/lib/utils'
 import {
   Sheet,
   SheetContent,
@@ -33,12 +35,60 @@ export function AppointmentSheet({
   onOpenChange,
 }: AppointmentSheetProps) {
   const hospitalId = useAppStore((state) => state.hospitalId)
+  const hospitalName = useAppStore((state) => state.hospitalName)
   const currentUser = useAppStore((state) => state.currentUser)
   const userRole = useAppStore((state) => state.userRole)
   const { toast } = useToast()
   const { patients, loading: patientsLoading } = usePatients()
-  const { providers, loading: providersLoading } = useProviders()
-  const { facilities, loading: facilitiesLoading } = useFacilities()
+  const { providers: rawProviders, loading: providersLoading } = useProviders()
+  const { staff } = useHospitalStaff()
+  const { facilities: rawFacilities, loading: facilitiesLoading } = useFacilities()
+
+  const facilities =
+    rawFacilities.length > 0
+      ? rawFacilities
+      : hospitalId
+      ? [{ id: hospitalId, name: hospitalName || 'Main Hospital' } as any]
+      : []
+
+  const providers = useMemo(() => {
+    const combined = [...rawProviders]
+    for (const member of staff) {
+      if (member.role === 'doctor' && member.isActive !== false) {
+        const exists = combined.some(
+          (p) =>
+            p.id === member.uid ||
+            (p.email && member.email && p.email.toLowerCase() === member.email.toLowerCase())
+        )
+        if (!exists) {
+          combined.push({
+            id: member.uid,
+            name: addDrPrefix(formatDisplayName(member.displayName) || member.email || 'Doctor'),
+            specialty: 'General',
+            facilityId: hospitalId || '',
+            email: member.email,
+          } as any)
+        }
+      }
+    }
+    if (userRole === 'doctor' && currentUser) {
+      const hasSelf = combined.some(
+        (p) =>
+          p.id === currentUser.uid ||
+          (p.email && currentUser.email && p.email.toLowerCase() === currentUser.email.toLowerCase())
+      )
+      if (!hasSelf) {
+        combined.unshift({
+          id: currentUser.uid,
+          name: addDrPrefix(formatDisplayName(currentUser.displayName) || currentUser.email || 'Doctor'),
+          specialty: 'General',
+          facilityId: hospitalId || '',
+          email: currentUser.email,
+        } as any)
+      }
+    }
+    return combined
+  }, [rawProviders, staff, userRole, currentUser, hospitalId])
 
   const isEdit = !!appointment
 
@@ -106,7 +156,8 @@ export function AppointmentSheet({
   // Filtered providers based on selected facility
   const filteredProviders = useMemo(() => {
     if (!facilityId) return providers
-    return providers.filter((p) => p.facilityId === facilityId)
+    const matching = providers.filter((p) => p.facilityId === facilityId || !p.facilityId)
+    return matching.length > 0 ? matching : providers
   }, [providers, facilityId])
 
   // Handle patient select

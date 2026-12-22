@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Patient } from '@/types'
 import { createPatient, updatePatient } from '@/lib/services/patientService'
@@ -9,7 +9,7 @@ import { useFacilities } from '@/hooks/useFacilities'
 import { useProviders } from '@/hooks/useProviders'
 import { useAppStore } from '@/store/useAppStore'
 import { useToast } from '@/hooks/use-toast'
-import { calculateAge } from '@/lib/utils'
+import { addDrPrefix, calculateAge, formatDisplayName } from '@/lib/utils'
 import { writeActivityLog, buildPerformedBy } from '@/lib/services/activityLogService'
 import { PatientFormFields } from '@/components/patients/PatientFormFields'
 import {
@@ -36,10 +36,18 @@ interface NewPatientSheetProps {
 
 export function NewPatientSheet({ open, onOpenChange }: NewPatientSheetProps) {
   const hospitalId = useAppStore((state) => state.hospitalId)
+  const hospitalName = useAppStore((state) => state.hospitalName)
   const currentUser = useAppStore((state) => state.currentUser)
   const userRole = useAppStore((state) => state.userRole)
   const { toast } = useToast()
-  const { facilities, loading: facilitiesLoading } = useFacilities()
+  const { facilities: rawFacilities, loading: facilitiesLoading } = useFacilities()
+  const facilities = useMemo(() => {
+    if (rawFacilities.length > 0) return rawFacilities
+    if (hospitalId && hospitalName) {
+      return [{ id: hospitalId, name: hospitalName } as any]
+    }
+    return []
+  }, [rawFacilities, hospitalId, hospitalName])
   const { providers, loading: providersLoading } = useProviders()
 
   // Form states
@@ -81,11 +89,49 @@ export function NewPatientSheet({ open, onOpenChange }: NewPatientSheetProps) {
     )
   }, [name, gender, dob, allergiesInput, facilityId, currentDoctorId, status, patientType, admitDate])
 
-  // Filter providers to chosen facility
+  // Filter providers to chosen facility (and include logged-in doctor if missing from providers list)
   const filteredProviders = useMemo(() => {
     if (!facilityId) return []
-    return providers.filter((p) => p.facilityId === facilityId)
-  }, [providers, facilityId])
+    const list = providers.filter(
+      (p) => p.facilityId === facilityId || (facilityId === hospitalId && !p.facilityId)
+    )
+    if (userRole === 'doctor' && currentUser) {
+      const hasSelf = list.some(
+        (p) =>
+          p.id === currentUser.uid ||
+          (p.email && currentUser.email && p.email.toLowerCase() === currentUser.email.toLowerCase())
+      )
+      if (!hasSelf) {
+        const docName = addDrPrefix(
+          formatDisplayName(currentUser.displayName) || currentUser.email || 'Doctor'
+        )
+        list.unshift({
+          id: currentUser.uid,
+          name: docName,
+          specialty: 'General',
+          facilityId,
+          email: currentUser.email,
+        } as any)
+      }
+    }
+    return list
+  }, [providers, facilityId, hospitalId, userRole, currentUser])
+
+  // Auto-select single hospital and auto-fill current doctor when creator is a doctor
+  useEffect(() => {
+    if (!open) return
+    if (facilities.length === 1 && !facilityId) {
+      setFacilityId(facilities[0].id)
+    }
+    if (userRole === 'doctor' && currentUser && !currentDoctorId) {
+      const match = providers.find(
+        (p) =>
+          p.id === currentUser.uid ||
+          (p.email && currentUser.email && p.email.toLowerCase() === currentUser.email.toLowerCase())
+      )
+      setCurrentDoctorId(match ? match.id : currentUser.uid)
+    }
+  }, [open, facilities, facilityId, userRole, currentUser, currentDoctorId, providers])
 
   // Computed age
   const computedAge = useMemo(() => {

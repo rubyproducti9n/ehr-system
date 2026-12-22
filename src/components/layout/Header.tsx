@@ -3,7 +3,9 @@
 import React, { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { Bell, Search, Menu, TerminalSquare, Stethoscope, Settings } from "lucide-react"
+import { Bell, Search, Menu, TerminalSquare, Stethoscope, Settings, Users2, ClipboardList } from "lucide-react"
+import { hasPermission } from "@/lib/roles"
+import { formatActivityBadgeCount, getActivityBadgeAriaLabel } from "@/lib/activityLastSeen"
 import { useAppStore } from "@/store/useAppStore"
 import { isDeveloper } from "@/lib/devAccess"
 import { useAuth } from "@/hooks/useAuth"
@@ -20,7 +22,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { cn } from "@/lib/utils"
+import { cn, formatDisplayName } from "@/lib/utils"
+import { getRoleDisplay, getRoleBadgeClass } from "@/lib/roleDisplay"
+import { UserAvatar } from "@/components/shared/UserAvatar"
 
 const PAGE_TITLES: Record<string, string> = {
   "/": "Dashboard",
@@ -56,6 +60,7 @@ export function Header({ onMenuClick }: HeaderProps) {
   const currentUser = useAppStore((state) => state.currentUser)
   const hospitalName = useAppStore((state) => state.hospitalName)
   const userRole = useAppStore((state) => state.userRole)
+  const newActivityCount = useAppStore((state) => state.newActivityCount)
   const realRole = useAppStore((state) => state.realRole)
   const previewRole = useAppStore((state) => state.previewRole)
   const setPreviewRole = useAppStore((state) => state.setPreviewRole)
@@ -127,7 +132,7 @@ export function Header({ onMenuClick }: HeaderProps) {
         >
           <Menu className="h-5 w-5" />
         </Button>
-        <h1 className="text-base lg:text-lg font-semibold text-foreground truncate max-w-[140px] sm:max-w-none">
+        <h1 className="sr-only">
           {pageTitle}
         </h1>
       </div>
@@ -178,31 +183,93 @@ export function Header({ onMenuClick }: HeaderProps) {
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
-              className="relative h-8 w-8 rounded-full"
+              className="relative h-8 w-8 rounded-full p-0"
               aria-label="User profile menu"
             >
-              <Avatar className="h-8 w-8">
-                <AvatarFallback className="text-xs font-medium">
+              <Avatar
+                className={cn(
+                  "h-8 w-8 ring-2",
+                  userRole === "super_admin"
+                    ? "ring-purple-700 dark:ring-purple-400"
+                    : userRole === "dev" || isDevUser
+                    ? "ring-orange-600 dark:ring-orange-400"
+                    : "ring-slate-600 dark:ring-slate-400"
+                )}
+              >
+                <AvatarFallback
+                  className={cn(
+                    "text-xs font-semibold",
+                    userRole === "super_admin"
+                      ? "bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-200"
+                      : userRole === "dev" || isDevUser
+                      ? "bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-200"
+                      : "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200"
+                  )}
+                >
                   {userInitials}
                 </AvatarFallback>
               </Avatar>
+              {hasPermission(userRole, 'canViewActivityLog') && formatActivityBadgeCount(newActivityCount) && (
+                <span
+                  aria-label={getActivityBadgeAriaLabel(newActivityCount)}
+                  className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground ring-2 ring-background"
+                >
+                  {formatActivityBadgeCount(newActivityCount)}
+                </span>
+              )}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent className="w-72 rounded-[10px] p-2.5 shadow-xl border-border/80" align="end" forceMount>
-            <DropdownMenuLabel className="font-normal px-2.5 py-2">
-              <div className="flex flex-col space-y-2">
-                <div className="flex items-center justify-between gap-2">
+            <DropdownMenuLabel className="font-normal px-2.5 py-2.5">
+              <div className="flex flex-col items-center text-center space-y-2">
+                <Avatar
+                  className={cn(
+                    "h-11 w-11 shrink-0 ring-2",
+                    userRole === "super_admin"
+                      ? "ring-purple-700 dark:ring-purple-400"
+                      : userRole === "dev" || isDevUser
+                      ? "ring-orange-600 dark:ring-orange-400"
+                      : "ring-slate-600 dark:ring-slate-400"
+                  )}
+                >
+                  <AvatarFallback
+                    className={cn(
+                      "text-sm font-semibold",
+                      userRole === "super_admin"
+                        ? "bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-200"
+                        : userRole === "dev" || isDevUser
+                        ? "bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-200"
+                        : "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200"
+                    )}
+                  >
+                    {userInitials}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="w-full space-y-1.5">
                   <p className="text-sm font-semibold leading-none truncate text-foreground">
-                    {currentUser?.displayName || "Medical Staff"}
+                    {formatDisplayName(currentUser?.displayName) || "Medical Staff"}
                   </p>
-                  <Badge variant="secondary" className="text-[10px] px-2 py-0.5 h-5 font-medium shrink-0">
-                    {roleLabel}
-                  </Badge>
+                  <div className="flex justify-center">
+                    {(() => {
+                      const roleInfo = getRoleDisplay(userRole || currentUser?.role)
+                      return (
+                        <Badge
+                          variant="outline"
+                          className={cn(
+                            "role-pill-shimmer text-[10px] px-2.5 py-0.5 h-5 font-medium rounded-full shrink-0",
+                            getRoleBadgeClass(roleInfo.variant)
+                          )}
+                        >
+                          {roleInfo.label}
+                        </Badge>
+                      )
+                    })()}
+                  </div>
+                  <p className="text-xs leading-none text-muted-foreground truncate pt-0.5">
+                    {currentUser?.email || "user@ehr.local"}
+                  </p>
                 </div>
-                <p className="text-xs leading-none text-muted-foreground truncate">
-                  {currentUser?.email || "user@ehr.local"}
-                </p>
-                <div className="pt-1 border-t border-border/40">
+                <div className="w-full pt-1.5 border-t border-border/40">
                   <p className="text-[11px] leading-tight text-muted-foreground font-medium truncate">
                     {hospitalName || "Hospital"}
                   </p>
@@ -210,6 +277,38 @@ export function Header({ onMenuClick }: HeaderProps) {
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator className="my-1.5" />
+            {userRole === 'super_admin' && (
+              <DropdownMenuItem asChild className="rounded-lg px-2.5 py-2">
+                <Link
+                  href="/staff"
+                  className="flex items-center gap-2.5 cursor-pointer font-medium text-slate-700 dark:text-slate-200"
+                >
+                  <Users2 className="h-4 w-4 text-muted-foreground shrink-0" />
+                  <span>Staff</span>
+                </Link>
+              </DropdownMenuItem>
+            )}
+            {hasPermission(userRole, 'canViewActivityLog') && (
+              <DropdownMenuItem asChild className="rounded-lg px-2.5 py-2">
+                <Link
+                  href="/activity"
+                  className="flex items-center justify-between gap-2.5 cursor-pointer font-medium text-slate-700 dark:text-slate-200"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <ClipboardList className="h-4 w-4 text-muted-foreground shrink-0" />
+                    <span>Activity Log</span>
+                  </span>
+                  {formatActivityBadgeCount(newActivityCount) && (
+                    <span
+                      aria-label={getActivityBadgeAriaLabel(newActivityCount)}
+                      className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-muted px-1.5 text-[11px] font-semibold text-foreground"
+                    >
+                      {formatActivityBadgeCount(newActivityCount)}
+                    </span>
+                  )}
+                </Link>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem asChild className="rounded-lg px-2.5 py-2">
               <Link
                 href="/settings"
@@ -232,10 +331,10 @@ export function Header({ onMenuClick }: HeaderProps) {
                 </DropdownMenuItem>
               </>
             )}
-            <DropdownMenuSeparator className="my-1.5" />
+            <DropdownMenuSeparator className="my-2" />
             <DropdownMenuItem
               onClick={handleSignOut}
-              className="text-destructive focus:text-destructive cursor-pointer rounded-lg px-2.5 py-2 font-medium"
+              className="mt-1 justify-center rounded-lg bg-red-500/85 px-3 py-2 text-center font-medium text-white cursor-pointer hover:bg-red-500 focus:bg-red-500 focus:text-white"
             >
               Sign out
             </DropdownMenuItem>

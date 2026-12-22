@@ -369,8 +369,8 @@ export function PatientFormFields({
                       <Plus className='h-3.5 w-3.5 shrink-0' />
                       <span className='truncate'>
                         {hasExactMatch || !doctorSearchQuery.trim()
-                          ? '+ Add new doctor'
-                          : `+ Add "${doctorSearchQuery.trim()}" as new doctor`}
+                          ? 'Add new doctor'
+                          : `Add "${doctorSearchQuery.trim()}" as new doctor`}
                       </span>
                     </button>
                   </div>

@@ -25,6 +25,8 @@ import {
   FileText,
 } from "lucide-react"
 import { useAppStore } from "@/store/useAppStore"
+import { usePatients } from "@/hooks/usePatients"
+import { useAppointments } from "@/hooks/useAppointments"
 import { useAuth } from "@/hooks/useAuth"
 import { isDeveloper } from "@/lib/devAccess"
 import { hasPermission } from "@/lib/roles"
@@ -35,7 +37,9 @@ import { Sheet, SheetContent } from "@/components/ui/sheet"
 import { Separator } from "@/components/ui/separator"
 import { Tooltip } from "@/components/ui/tooltip"
 import { HospitalSwitcher } from "@/components/layout/HospitalSwitcher"
-import { cn } from "@/lib/utils"
+import { cn, formatDisplayName } from "@/lib/utils"
+import { getRoleDisplay } from "@/lib/roleDisplay"
+import { UserAvatar } from "@/components/shared/UserAvatar"
 
 const NAV_ITEMS = [
   { label: "Dashboard", href: "/", icon: LayoutDashboard },
@@ -61,6 +65,49 @@ export function Sidebar({ mobileOpen = false, onMobileOpenChange }: SidebarProps
   const router = useRouter()
   const currentUser = useAppStore((state) => state.currentUser)
   const userRole = useAppStore((state) => state.userRole)
+  const hospitalId = useAppStore((state) => state.hospitalId)
+  const { patients } = usePatients()
+  const [patientsLastSeen, setPatientsLastSeen] = React.useState<string | null>(null)
+
+  React.useEffect(() => {
+    if (!hospitalId || !currentUser?.uid || typeof window === "undefined") return
+    const key = `patients:lastSeen:${hospitalId}:${currentUser.uid}`
+    try {
+      if (pathname === "/patients" || pathname.startsWith("/patients/")) {
+        const now = new Date().toISOString()
+        window.localStorage.setItem(key, now)
+        setPatientsLastSeen(now)
+      } else {
+        let existing = window.localStorage.getItem(key)
+        if (!existing) {
+          existing = new Date().toISOString()
+          window.localStorage.setItem(key, existing)
+        }
+        setPatientsLastSeen(existing)
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [hospitalId, currentUser?.uid, pathname])
+
+  const patientCount = React.useMemo(() => {
+    if (!patientsLastSeen || pathname === "/patients" || pathname.startsWith("/patients/")) {
+      return 0
+    }
+    return patients.filter((p) => (p.createdAt ?? "") > patientsLastSeen).length
+  }, [patients, patientsLastSeen, pathname])
+  const { appointments } = useAppointments()
+  const todayIso = new Date().toISOString().slice(0, 10)
+  const upcomingScheduleCount = appointments.filter((apt) => {
+    const st = (apt.status ?? "").toLowerCase()
+    const aptDate = (apt.scheduledDate ?? "").slice(0, 10)
+    const isUpcoming = (st === "scheduled" || st === "confirmed") && aptDate >= todayIso
+    if (!isUpcoming) return false
+    if (userRole !== "doctor" || !currentUser) return false
+    const docName = (apt.providerName ?? "").toLowerCase()
+    const myName = (currentUser.displayName ?? "").toLowerCase()
+    return apt.providerId === currentUser.uid || (myName && docName.includes(myName))
+  }).length
   const previewRole = useAppStore((state) => state.previewRole)
   const isEffectiveDev = !previewRole && isDeveloper(currentUser, userRole)
   const hospitalName = useAppStore((state) => state.hospitalName)
@@ -160,7 +207,31 @@ export function Sidebar({ mobileOpen = false, onMobileOpenChange }: SidebarProps
                 )}
               >
                 <Icon className="h-4 w-4 shrink-0" />
-                {!collapsed && <span>{item.label}</span>}
+                {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
+                {!collapsed && item.href === "/patients" && patientCount > 0 && (
+                  <span
+                    className={cn(
+                      "ml-auto inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-semibold",
+                      isActive
+                        ? "bg-primary-foreground/20 text-primary-foreground"
+                        : "bg-muted text-foreground"
+                    )}
+                  >
+                    {patientCount}
+                  </span>
+                )}
+                {!collapsed && item.href === "/scheduling" && upcomingScheduleCount > 0 && (
+                  <span
+                    className={cn(
+                      "ml-auto inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-semibold",
+                      isActive
+                        ? "bg-primary-foreground/20 text-primary-foreground"
+                        : "bg-muted text-foreground"
+                    )}
+                  >
+                    {upcomingScheduleCount > 9 ? "9+" : upcomingScheduleCount}
+                  </span>
+                )}
               </Link>
             )
 
@@ -220,135 +291,7 @@ export function Sidebar({ mobileOpen = false, onMobileOpenChange }: SidebarProps
               return <React.Fragment key={item.href}>{linkContent}</React.Fragment>
             })}
 
-          {/* Staff link - visible to all authenticated roles with canViewStaff */}
-          {userRole === 'super_admin' && (() => {
-            const isActive = pathname === "/staff" || pathname.startsWith("/staff")
-            const linkContent = (
-              <Link
-                href="/staff"
-                onClick={() => {
-                  if (onMobileOpenChange) onMobileOpenChange(false)
-                }}
-                className={cn(
-                  "flex items-center rounded-md text-sm font-medium transition-colors cursor-pointer",
-                  collapsed
-                    ? "h-10 w-10 justify-center mx-auto"
-                    : "gap-3 px-3 py-2",
-                  isActive
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                )}
-              >
-                <Users2 className="h-4 w-4 shrink-0" />
-                {!collapsed && <span>Staff</span>}
-              </Link>
-            )
-
-            if (collapsed) {
-              return (
-                <div key="/staff" className="flex justify-center">
-                  <Tooltip content="Staff" side="right">
-                    {linkContent}
-                  </Tooltip>
-                </div>
-              )
-            }
-            return <React.Fragment key="/staff">{linkContent}</React.Fragment>
-          })()}
-
-          {/* Activity Log link - Super Admin / Dev only */}
-          {hasPermission(userRole, 'canViewActivityLog') && (() => {
-            const isActive = pathname === "/activity" || pathname.startsWith("/activity")
-            const linkContent = (
-              <Link
-                href="/activity"
-                onClick={() => {
-                  if (onMobileOpenChange) onMobileOpenChange(false)
-                }}
-                className={cn(
-                  "flex items-center rounded-md text-sm font-medium transition-colors cursor-pointer",
-                  collapsed
-                    ? "h-10 w-10 justify-center mx-auto"
-                    : "gap-3 px-3 py-2",
-                  isActive
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                )}
-              >
-                <ClipboardList className="h-4 w-4 shrink-0" />
-                {!collapsed && <span>Activity Log</span>}
-              </Link>
-            )
-
-            if (collapsed) {
-              return (
-                <div key="/activity" className="flex justify-center">
-                  <Tooltip content="Activity Log" side="right">
-                    {linkContent}
-                  </Tooltip>
-                </div>
-              )
-            }
-            return <React.Fragment key="/activity">{linkContent}</React.Fragment>
-          })()}
-
         </nav>
-
-        {/* Bottom Profile & Sign Out */}
-        <div className="border-t p-3">
-          {collapsed ? (
-            <div className="flex justify-center">
-              <Tooltip content="Sign Out" side="right">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={handleSignOut}
-                  title="Sign out"
-                  aria-label="Sign out"
-                  className="h-9 w-9 text-muted-foreground hover:text-destructive"
-                >
-                  <LogOut className="h-4 w-4" />
-                </Button>
-              </Tooltip>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between gap-2 px-1">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <p className="truncate text-xs font-semibold text-foreground">
-                    {currentUser?.displayName || currentUser?.email || "Staff User"}
-                  </p>
-                  <Badge
-                    variant="outline"
-                    className={cn(
-                      "text-[10px] px-1 py-0 h-4 uppercase font-semibold border-none shrink-0",
-                      (userRole === "dev" || currentUser?.role === "dev") && "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
-                      (userRole === "super_admin" || currentUser?.role === "super_admin") && "bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300",
-                      (userRole === "admin" || currentUser?.role === "admin") && "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300",
-                      (userRole === "doctor" || currentUser?.role === "doctor") && "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
-                      (userRole === "receptionist" || currentUser?.role === "receptionist") && "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                    )}
-                  >
-                    {userRole || currentUser?.role || "doctor"}
-                  </Badge>
-                </div>
-                <p className="truncate text-[11px] text-muted-foreground">
-                  {currentUser?.email}
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={handleSignOut}
-                title="Sign out"
-                aria-label="Sign out"
-                className="h-8 w-8 text-muted-foreground hover:text-destructive"
-              >
-                <LogOut className="h-4 w-4" />
-              </Button>
-            </div>
-          )}
-        </div>
       </div>
     )
   }
