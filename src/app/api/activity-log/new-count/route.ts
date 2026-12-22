@@ -7,22 +7,23 @@ export async function GET(request: NextRequest) {
   const serverTime = new Date().toISOString()
   try {
     const authResult = await requireAuth(request)
-    if (!authResult.authenticated || !authResult.uid) {
+    if ('response' in authResult) {
       return NextResponse.json({ count: 0, serverTime })
     }
+    const { caller } = authResult
 
     const { searchParams } = new URL(request.url)
     const since = searchParams.get('since')
-    const hospitalId = searchParams.get('hospitalId') || authResult.hospitalId
+    const hospitalId = searchParams.get('hospitalId') || caller.hospitalId
 
     if (!since || !hospitalId) {
       return NextResponse.json({ count: 0, serverTime })
     }
 
-    let role = authResult.role as any
+    let role = caller.role as any
     if (!role || !hasPermission(role, 'canViewActivityLog')) {
       const hospRoleSnap = await adminDb
-        .ref(`users/${authResult.uid}/hospitals/${hospitalId}/role`)
+        .ref(`users/${caller.uid}/hospitals/${hospitalId}/role`)
         .once('value')
       if (hospRoleSnap.exists()) {
         role = hospRoleSnap.val()
@@ -49,7 +50,7 @@ export async function GET(request: NextRequest) {
       const val = child.val()
       if (!val) return
       const actorUid = val.actor_id || val.performedBy?.uid
-      if (actorUid === authResult.uid) return
+      if (actorUid === caller.uid) return
       if (val.timestamp && val.timestamp > since) {
         count++
       }
