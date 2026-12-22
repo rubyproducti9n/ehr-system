@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url)
     const since = searchParams.get('since')
-    const hospitalId = searchParams.get('hospitalId') || caller.hospitalId
+    const hospitalId = searchParams.get('hospitalId')
 
     if (!since || !hospitalId) {
       return NextResponse.json({ count: 0, serverTime })
