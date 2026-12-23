@@ -259,7 +259,7 @@ export function HomeBottomSections({
             <BrandButton variant="primary" onClick={onGoToConsole} disabled={authLoading}>
               Go to console
             </BrandButton>
-            <BrandButton variant="link" href="/register-hospital">
+            <BrandButton variant="link" href="#contact">
               Talk to us
             </BrandButton>
           </div>
@@ -356,6 +356,14 @@ export function HomeBottomSections({
                   <Link href="/register-hospital" className="brand-focus hover:text-[var(--ink)] transition-colors">
                     Request access
                   </Link>
+                </li>
+                <li>
+                  <a
+                    href="mailto:my.aarogyam.in@gmail.com"
+                    className="brand-focus hover:text-[var(--ink)] transition-colors"
+                  >
+                    my.aarogyam.in@gmail.com
+                  </a>
                 </li>
               </ul>
             </div>

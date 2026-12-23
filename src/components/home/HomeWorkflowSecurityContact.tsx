@@ -107,7 +107,7 @@ export function HomeWorkflowSecurityContact() {
 
     const SCRIPT_URL =
       process.env.NEXT_PUBLIC_CONTACT_SCRIPT_URL ||
-      'https://script.google.com/macros/s/AKfycbz_6prk9iw5ZznYxd8M-wNcPe35RhehMxALgVjHIQ77jacw5GVcw7_2d7m-2GtvRXRerg/exec'
+      'https://script.google.com/macros/s/AKfycbwxwJJ8Mf-BXgeR7m6pEkpaA7LmU5XHIWPD22sXZUgIDfQ61HvgvQWHaIJ-Ebk4bi5e/exec'
 
     // Client-side cooldown: 60s between contact submissions
     try {
