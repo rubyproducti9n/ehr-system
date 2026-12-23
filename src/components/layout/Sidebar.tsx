@@ -1,59 +1,52 @@
 "use client"
 
-import React, { useEffect } from "react"
+import React, { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
+import { usePathname } from "next/navigation"
 import {
   LayoutDashboard,
   Users,
   Calendar,
   UserCheck,
   Building2,
-  LogOut,
   Activity,
-  Wrench,
-  Settings,
   ChevronLeft,
   ChevronRight,
-  Sparkles,
   Users2,
-  ScanSearch,
-  TerminalSquare,
-  Terminal,
   ClipboardList,
   Pill,
   FileText,
+  HelpCircle,
 } from "lucide-react"
 import { useAppStore } from "@/store/useAppStore"
 import { usePatients } from "@/hooks/usePatients"
 import { useAppointments } from "@/hooks/useAppointments"
-import { useAuth } from "@/hooks/useAuth"
-import { isDeveloper } from "@/lib/devAccess"
-import { hasPermission } from "@/lib/roles"
-import { logoutUser } from "@/lib/services/authService"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent } from "@/components/ui/sheet"
 import { Separator } from "@/components/ui/separator"
 import { Tooltip } from "@/components/ui/tooltip"
 import { HospitalSwitcher } from "@/components/layout/HospitalSwitcher"
-import { cn, formatDisplayName } from "@/lib/utils"
-import { getRoleDisplay } from "@/lib/roleDisplay"
-import { UserAvatar } from "@/components/shared/UserAvatar"
+import { cn } from "@/lib/utils"
+import {
+  SIDEBAR_MAIN_ITEMS,
+  SIDEBAR_ADMIN_ITEMS,
+  formatBadgeCount,
+  getVisibleSidebarItems,
+  readSidebarPinned,
+  writeSidebarPinned,
+  type SidebarItemConfig,
+} from "@/lib/sidebarConfig"
 
-const NAV_ITEMS = [
-  { label: "Dashboard", href: "/", icon: LayoutDashboard },
-  { label: "Patients", href: "/patients", icon: Users },
-  { label: "Prescriptions", href: "/prescriptions", icon: FileText },
-  { label: "Analyse Document", href: "/analyse", icon: ScanSearch },
-  { label: "Scheduling", href: "/scheduling", icon: Calendar },
-]
-
-const ADMIN_NAV_ITEMS = [
-  { label: "Providers", href: "/providers", icon: UserCheck },
-  { label: "Hospitals", href: "/facilities", icon: Building2 },
-  { label: "Medication", href: "/medications", icon: Pill },
-]
+const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+  "/": LayoutDashboard,
+  "/patients": Users,
+  "/prescriptions": FileText,
+  "/scheduling": Calendar,
+  "/providers": UserCheck,
+  "/facilities": Building2,
+  "/medications": Pill,
+  "/staff": Users2,
+  "/activity": ClipboardList,
+}
 
 interface SidebarProps {
   mobileOpen?: boolean
@@ -62,14 +55,31 @@ interface SidebarProps {
 
 export function Sidebar({ mobileOpen = false, onMobileOpenChange }: SidebarProps) {
   const pathname = usePathname()
-  const router = useRouter()
   const currentUser = useAppStore((state) => state.currentUser)
   const userRole = useAppStore((state) => state.userRole)
   const hospitalId = useAppStore((state) => state.hospitalId)
-  const { patients } = usePatients()
-  const [patientsLastSeen, setPatientsLastSeen] = React.useState<string | null>(null)
+  const isFeatureVisible = useAppStore((state) => state.isFeatureVisible)
+  const sidebarCollapsed = useAppStore((state) => state.sidebarCollapsed)
+  const setSidebarCollapsed = useAppStore((state) => state.setSidebarCollapsed)
+  const newActivityCount = useAppStore((state) => state.newActivityCount)
 
-  React.useEffect(() => {
+  const { patients } = usePatients()
+  const { appointments } = useAppointments()
+  const [patientsLastSeen, setPatientsLastSeen] = useState<string | null>(null)
+  const [flyoutOpen, setFlyoutOpen] = useState(false)
+
+  const hoverOpenTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const hoverCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const navRef = useRef<HTMLElement | null>(null)
+
+  // Initialize pin state per user from localStorage (default unpinned => sidebarCollapsed = true)
+  useEffect(() => {
+    const pinned = readSidebarPinned(currentUser?.uid)
+    setSidebarCollapsed(!pinned)
+  }, [currentUser?.uid, setSidebarCollapsed])
+
+  // Track patients lastSeen in localStorage
+  useEffect(() => {
     if (!hospitalId || !currentUser?.uid || typeof window === "undefined") return
     const key = `patients:lastSeen:${hospitalId}:${currentUser.uid}`
     try {
@@ -90,242 +100,324 @@ export function Sidebar({ mobileOpen = false, onMobileOpenChange }: SidebarProps
     }
   }, [hospitalId, currentUser?.uid, pathname])
 
-  const patientCount = React.useMemo(() => {
+  const patientCount = useMemo(() => {
     if (!patientsLastSeen || pathname === "/patients" || pathname.startsWith("/patients/")) {
       return 0
     }
     return patients.filter((p) => (p.createdAt ?? "") > patientsLastSeen).length
   }, [patients, patientsLastSeen, pathname])
-  const { appointments } = useAppointments()
+
   const todayIso = new Date().toISOString().slice(0, 10)
-  const upcomingScheduleCount = appointments.filter((apt) => {
-    const st = (apt.status ?? "").toLowerCase()
-    const aptDate = (apt.scheduledDate ?? "").slice(0, 10)
-    const isUpcoming = (st === "scheduled" || st === "confirmed") && aptDate >= todayIso
-    if (!isUpcoming) return false
-    if (userRole !== "doctor" || !currentUser) return false
-    const docName = (apt.providerName ?? "").toLowerCase()
-    const myName = (currentUser.displayName ?? "").toLowerCase()
-    return apt.providerId === currentUser.uid || (myName && docName.includes(myName))
-  }).length
-  const previewRole = useAppStore((state) => state.previewRole)
-  const isEffectiveDev = !previewRole && isDeveloper(currentUser, userRole)
-  const hospitalName = useAppStore((state) => state.hospitalName)
-  const clearSession = useAppStore((state) => state.clearSession)
-  const isFeatureVisible = useAppStore((state) => state.isFeatureVisible)
-  const sidebarCollapsed = useAppStore((state) => state.sidebarCollapsed)
-  const toggleSidebar = useAppStore((state) => state.toggleSidebar)
+  const upcomingScheduleCount = useMemo(() => {
+    return appointments.filter((apt) => {
+      const st = (apt.status ?? "").toLowerCase()
+      const aptDate = (apt.scheduledDate ?? "").slice(0, 10)
+      const isUpcoming = (st === "scheduled" || st === "confirmed") && aptDate >= todayIso
+      if (!isUpcoming) return false
+      if (userRole !== "doctor" || !currentUser) return false
+      const docName = (apt.providerName ?? "").toLowerCase()
+      const myName = (currentUser.displayName ?? "").toLowerCase()
+      return apt.providerId === currentUser.uid || (myName && docName.includes(myName))
+    }).length
+  }, [appointments, todayIso, userRole, currentUser])
+
+  const getCountForItem = (item: SidebarItemConfig): number => {
+    if (item.countKey === "patients") return patientCount
+    if (item.countKey === "scheduling") return upcomingScheduleCount
+    if (item.countKey === "activity") return newActivityCount
+    return 0
+  }
 
   // Close mobile drawer on route change
   useEffect(() => {
     if (onMobileOpenChange) {
       onMobileOpenChange(false)
     }
+    setFlyoutOpen(false)
   }, [pathname, onMobileOpenChange])
 
-  const handleSignOut = async () => {
-    try {
-      await logoutUser()
-      clearSession()
-      router.replace("/home")
-    } catch {
-      // Handled in auth hook
+  const isPinned = !sidebarCollapsed
+  const isExpanded = isPinned || flyoutOpen
+
+  const handleTogglePin = () => {
+    const nextPinned = !isPinned
+    writeSidebarPinned(currentUser?.uid, nextPinned)
+    setSidebarCollapsed(!nextPinned)
+    if (!nextPinned) {
+      setFlyoutOpen(false)
     }
   }
 
+  const clearTimers = () => {
+    if (hoverOpenTimer.current) {
+      clearTimeout(hoverOpenTimer.current)
+      hoverOpenTimer.current = null
+    }
+    if (hoverCloseTimer.current) {
+      clearTimeout(hoverCloseTimer.current)
+      hoverCloseTimer.current = null
+    }
+  }
+
+  const handleMouseEnter = () => {
+    if (isPinned) return
+    clearTimers()
+    hoverOpenTimer.current = setTimeout(() => {
+      setFlyoutOpen(true)
+    }, 150)
+  }
+
+  const handleMouseLeave = () => {
+    if (isPinned) return
+    clearTimers()
+    hoverCloseTimer.current = setTimeout(() => {
+      setFlyoutOpen(false)
+    }, 120)
+  }
+
+  const handleFocusCapture = () => {
+    if (isPinned) return
+    clearTimers()
+    setFlyoutOpen(true)
+  }
+
+  const handleBlurCapture = (e: React.FocusEvent<HTMLElement>) => {
+    if (isPinned) return
+    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+      clearTimers()
+      hoverCloseTimer.current = setTimeout(() => {
+        setFlyoutOpen(false)
+      }, 120)
+    }
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.key === "Escape" && flyoutOpen && !isPinned) {
+      setFlyoutOpen(false)
+      return
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const links = navRef.current?.querySelectorAll<HTMLAnchorElement>("a[href]")
+      if (!links || links.length === 0) return
+      const arr = Array.from(links)
+      const idx = arr.indexOf(document.activeElement as HTMLAnchorElement)
+      if (idx === -1) return
+      e.preventDefault()
+      const nextIdx = e.key === "ArrowDown" ? (idx + 1) % arr.length : (idx - 1 + arr.length) % arr.length
+      arr[nextIdx]?.focus()
+    }
+  }
+
+  const visibleMainItems = useMemo(
+    () => getVisibleSidebarItems(SIDEBAR_MAIN_ITEMS, userRole, isFeatureVisible),
+    [userRole, isFeatureVisible]
+  )
+  const visibleAdminItems = useMemo(
+    () => getVisibleSidebarItems(SIDEBAR_ADMIN_ITEMS, userRole, isFeatureVisible),
+    [userRole, isFeatureVisible]
+  )
+
+  const renderNavItem = (item: SidebarItemConfig, expanded: boolean) => {
+    const isActive = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href)
+    const Icon = ICON_MAP[item.href] || LayoutDashboard
+    const rawCount = getCountForItem(item)
+    const badgeText = formatBadgeCount(rawCount)
+    const ariaLabel = badgeText ? `${item.label}, ${rawCount} new` : item.label
+
+    const linkEl = (
+      <Link
+        href={item.href}
+        aria-label={ariaLabel}
+        aria-current={isActive ? "page" : undefined}
+        onClick={() => {
+          if (onMobileOpenChange) onMobileOpenChange(false)
+        }}
+        className={cn(
+          "relative flex items-center text-sm font-medium transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+          expanded
+            ? "h-10 w-full gap-3 rounded-[10px] px-3"
+            : "mx-auto h-11 w-11 justify-center rounded-[10px]",
+          isActive
+            ? "bg-primary text-primary-foreground"
+            : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+        )}
+      >
+        <Icon className="h-5 w-5 shrink-0 stroke-[1.75]" aria-hidden="true" />
+        {expanded && (
+          <span className="flex-1 truncate transition-opacity duration-150 motion-reduce:transition-none">
+            {item.label}
+          </span>
+        )}
+        {expanded && badgeText && (
+          <span
+            className={cn(
+              "ml-auto inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-semibold",
+              isActive
+                ? "bg-primary-foreground/20 text-primary-foreground"
+                : "bg-muted text-foreground"
+            )}
+          >
+            {badgeText}
+          </span>
+        )}
+        {!expanded && badgeText && (
+          <span
+            className={cn(
+              "absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full px-1 text-[10px] font-semibold ring-2 ring-card",
+              isActive
+                ? "bg-primary text-primary-foreground"
+                : "bg-muted text-foreground"
+            )}
+          >
+            {badgeText}
+          </span>
+        )}
+      </Link>
+    )
+
+    if (!expanded) {
+      return (
+        <div key={item.href} className="flex justify-center">
+          <Tooltip content={item.label} side="right">
+            {linkEl}
+          </Tooltip>
+        </div>
+      )
+    }
+
+    return <React.Fragment key={item.href}>{linkEl}</React.Fragment>
+  }
 
   const renderContent = (isMobile = false) => {
-    const collapsed = isMobile ? false : sidebarCollapsed
+    const expanded = isMobile ? true : isExpanded
+    const isDocsActive = pathname.startsWith("/docs")
 
     return (
       <div className="flex h-full flex-col bg-card relative">
-        {/* App Header / Brand */}
+        {/* Brand Header */}
         <div
           className={cn(
-            "flex h-14 items-center border-b transition-all duration-300",
-            collapsed ? "justify-center px-2" : "gap-2 px-6"
+            "flex h-14 items-center border-b border-border transition-all duration-150 motion-reduce:transition-none",
+            expanded ? "justify-between px-4" : "justify-center px-2"
           )}
         >
-          {collapsed ? (
-            <Activity className="h-5 w-5 text-primary shrink-0" />
-          ) : (
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Activity className="h-5 w-5 text-primary shrink-0" />
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Activity className="h-5 w-5 text-primary shrink-0" aria-hidden="true" />
+            {expanded && (
               <div className="min-w-0 flex-1">
-                <span className="text-sm font-bold text-foreground truncate block leading-tight font-lato tracking-tight">
+                <span className="text-sm font-bold text-foreground truncate block leading-tight tracking-tight">
                   EHR Platform
                 </span>
                 <span
-                  style={{ fontFamily: 'var(--font-fraunces), Georgia, serif' }}
+                  style={{ fontFamily: "var(--font-fraunces), Georgia, serif" }}
                   className="text-[11px] text-muted-foreground truncate block leading-tight font-medium tracking-[-0.02em] mt-0.5"
                 >
                   Powered by My Aarogyam
                 </span>
               </div>
-            </div>
+            )}
+          </div>
+
+          {!isMobile && expanded && (
+            <button
+              type="button"
+              onClick={handleTogglePin}
+              aria-label={isPinned ? "Unpin sidebar" : "Pin sidebar"}
+              title={isPinned ? "Unpin sidebar" : "Pin sidebar"}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {isPinned ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            </button>
           )}
         </div>
 
-        {/* Hospital switcher — below app name */}
-        <div className={cn("border-b border-border", collapsed ? "pb-2" : "pb-1")}>
-          <HospitalSwitcher collapsed={collapsed} />
+        {/* Workspace Row */}
+        <div className={cn("border-b border-border", expanded ? "pb-1" : "pb-2")}>
+          <HospitalSwitcher collapsed={!expanded} />
         </div>
 
-        {/* Navigation Links */}
-        <nav className="flex-1 space-y-1 p-3 overflow-y-auto">
-          {NAV_ITEMS.map((item) => {
-            if (item.href === "/prescriptions" && !['doctor', 'admin', 'super_admin', 'dev'].includes(userRole || '') && !isDeveloper(currentUser, userRole)) {
-              return null
-            }
-            if (item.href === "/scheduling" && !isFeatureVisible("scheduling_module")) {
-              return null
-            }
-            if (item.href === "/analyse" && (!isFeatureVisible("ai_document_analysis") || !isEffectiveDev)) {
-              return null
-            }
+        {/* Main Navigation */}
+        <nav
+          ref={navRef}
+          role="navigation"
+          aria-label="Main"
+          onKeyDown={handleKeyDown}
+          className="flex-1 space-y-2 overflow-y-auto p-3"
+        >
+          {visibleMainItems.map((item) => renderNavItem(item, expanded))}
 
-            const isActive =
-              item.href === "/"
-                ? pathname === "/"
-                : pathname.startsWith(item.href)
-            const Icon = item.icon
+          {visibleAdminItems.length > 0 && (
+            <>
+              <Separator className="my-2" />
+              {visibleAdminItems.map((item) => renderNavItem(item, expanded))}
+            </>
+          )}
+        </nav>
 
-            const linkContent = (
-              <Link
-                href={item.href}
-                onClick={() => {
-                  if (onMobileOpenChange) onMobileOpenChange(false)
-                }}
-                className={cn(
-                  "flex items-center rounded-md text-sm font-medium transition-colors cursor-pointer",
-                  collapsed
-                    ? "h-10 w-10 justify-center mx-auto"
-                    : "gap-3 px-3 py-2",
-                  isActive
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                )}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
-                {!collapsed && item.href === "/patients" && patientCount > 0 && (
-                  <span
-                    className={cn(
-                      "ml-auto inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-semibold",
-                      isActive
-                        ? "bg-primary-foreground/20 text-primary-foreground"
-                        : "bg-muted text-foreground"
-                    )}
-                  >
-                    {patientCount}
-                  </span>
-                )}
-                {!collapsed && item.href === "/scheduling" && upcomingScheduleCount > 0 && (
-                  <span
-                    className={cn(
-                      "ml-auto inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-semibold",
-                      isActive
-                        ? "bg-primary-foreground/20 text-primary-foreground"
-                        : "bg-muted text-foreground"
-                    )}
-                  >
-                    {upcomingScheduleCount > 9 ? "9+" : upcomingScheduleCount}
-                  </span>
-                )}
-              </Link>
-            )
-
-            if (collapsed) {
-              return (
-                <div key={item.href} className="flex justify-center">
-                  <Tooltip content={item.label} side="right">
-                    {linkContent}
-                  </Tooltip>
-                </div>
-              )
-            }
-
-            return <React.Fragment key={item.href}>{linkContent}</React.Fragment>
-          })}
-
-          {/* Providers & Hospitals - Super Admin / Dev only */}
-          {(userRole === 'super_admin' || userRole === 'dev') &&
-            ADMIN_NAV_ITEMS.map((item) => {
-              const isActive =
-                item.href === "/"
-                  ? pathname === "/"
-                  : pathname.startsWith(item.href)
-              const Icon = item.icon
-
-              const linkContent = (
+        {/* Bottom: Help & Docs only (no user account block) */}
+        <div className="border-t border-border p-3">
+          {!expanded ? (
+            <div className="flex justify-center">
+              <Tooltip content="Help & Docs" side="right">
                 <Link
-                  href={item.href}
-                  onClick={() => {
-                    if (onMobileOpenChange) onMobileOpenChange(false)
-                  }}
+                  href="/docs"
+                  aria-label="Help & Docs"
+                  aria-current={isDocsActive ? "page" : undefined}
                   className={cn(
-                    "flex items-center rounded-md text-sm font-medium transition-colors cursor-pointer",
-                    collapsed
-                      ? "h-10 w-10 justify-center mx-auto"
-                      : "gap-3 px-3 py-2",
-                    isActive
+                    "flex h-11 w-11 items-center justify-center rounded-[10px] transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                    isDocsActive
                       ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                      : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
                   )}
                 >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  {!collapsed && <span>{item.label}</span>}
+                  <HelpCircle className="h-5 w-5 shrink-0 stroke-[1.75]" aria-hidden="true" />
                 </Link>
-              )
-
-              if (collapsed) {
-                return (
-                  <div key={item.href} className="flex justify-center">
-                    <Tooltip content={item.label} side="right">
-                      {linkContent}
-                    </Tooltip>
-                  </div>
-                )
-              }
-
-              return <React.Fragment key={item.href}>{linkContent}</React.Fragment>
-            })}
-
-        </nav>
+              </Tooltip>
+            </div>
+          ) : (
+            <Link
+              href="/docs"
+              aria-current={isDocsActive ? "page" : undefined}
+              onClick={() => {
+                if (onMobileOpenChange) onMobileOpenChange(false)
+              }}
+              className={cn(
+                "flex h-10 w-full items-center gap-3 rounded-[10px] px-3 text-sm font-medium transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+                isDocsActive
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+              )}
+            >
+              <HelpCircle className="h-5 w-5 shrink-0 stroke-[1.75]" aria-hidden="true" />
+              <span className="truncate">Help &amp; Docs</span>
+            </Link>
+          )}
+        </div>
       </div>
     )
   }
 
   return (
     <>
-      {/* Desktop Sidebar (lg and above) */}
+      {/* Desktop & Tablet Rail / Flyout (md and above) */}
       <aside
+        onMouseEnter={handleMouseEnter}
+        onMouseLeave={handleMouseLeave}
+        onFocusCapture={handleFocusCapture}
+        onBlurCapture={handleBlurCapture}
         className={cn(
-          "fixed left-0 top-0 z-40 hidden h-screen flex-col border-r bg-card transition-all duration-300 ease-in-out lg:flex",
-          sidebarCollapsed ? "w-16" : "w-60"
+          "fixed left-0 top-0 z-40 hidden h-screen flex-col border-r border-border bg-card transition-[width,box-shadow] duration-200 ease-out motion-reduce:transition-none md:flex",
+          isExpanded ? "w-[260px]" : "w-[72px]",
+          !isPinned && flyoutOpen && "shadow-xl"
         )}
       >
-        {/* Collapse toggle button on desktop */}
-        <button
-          type="button"
-          onClick={toggleSidebar}
-          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className="absolute -right-3 top-4 z-50 hidden h-6 w-6 items-center justify-center rounded-full border border-border bg-background shadow-sm hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer transition-colors lg:flex"
-        >
-          {sidebarCollapsed ? (
-            <ChevronRight className="h-3.5 w-3.5" />
-          ) : (
-            <ChevronLeft className="h-3.5 w-3.5" />
-          )}
-        </button>
-
         {renderContent(false)}
       </aside>
 
-      {/* Mobile Drawer Sidebar (below lg) - only mounted when opened */}
+      {/* Mobile Drawer (below md / 768px) */}
       {mobileOpen && (
         <Sheet open={mobileOpen} onOpenChange={onMobileOpenChange}>
-          <SheetContent side="left" className="p-0 w-[240px]">
+          <SheetContent side="left" className="p-0 w-[260px]">
             {renderContent(true)}
           </SheetContent>
         </Sheet>

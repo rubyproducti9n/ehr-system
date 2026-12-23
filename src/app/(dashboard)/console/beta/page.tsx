@@ -35,8 +35,15 @@ const BETA_FEATURES = [
 
 export default function ConsoleBetaPage() {
   return (
-    <div className="w-full py-5 px-4 sm:px-6 space-y-5">
-      <div className="flex items-center justify-between gap-2 pb-3 border-b">
+    <div
+      className="w-full min-h-full py-5 px-4 sm:px-6 space-y-5"
+      style={{
+        fontFamily: 'var(--font-dm-sans), sans-serif',
+        backgroundColor: 'var(--paper)',
+        color: 'var(--ink)',
+      }}
+    >
+      <div className="flex items-center justify-between gap-2 pb-3 border-b" style={{ borderColor: 'var(--line)' }}>
         <p className="text-sm text-muted-foreground">
           Features currently in the testing phase. Developer access only.
         </p>

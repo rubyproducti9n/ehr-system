@@ -64,9 +64,16 @@ export default function DbExplorerPage() {
   }
 
   return (
-    <div className="min-h-full bg-slate-50 p-6 text-slate-900 space-y-6">
+    <div
+      className="min-h-full p-6 space-y-6"
+      style={{
+        fontFamily: 'var(--font-dm-sans), sans-serif',
+        backgroundColor: 'var(--paper)',
+        color: 'var(--ink)',
+      }}
+    >
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5" style={{ borderColor: 'var(--line)' }}>
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
             <div className="p-1.5 rounded-lg bg-emerald-50 border border-emerald-100 text-emerald-600">

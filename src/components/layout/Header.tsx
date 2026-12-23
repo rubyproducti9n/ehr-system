@@ -3,14 +3,18 @@
 import React, { useState, useEffect } from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { Bell, Search, Menu, TerminalSquare, Stethoscope, Settings, Users2, ClipboardList } from "lucide-react"
+import { Bell, Search, Menu, TerminalSquare, Stethoscope, Settings, Users2, ClipboardList, Building2, LogOut, CreditCard, BookOpen } from "lucide-react"
+import { ref, onValue } from "firebase/database"
+import { db } from "@/lib/firebase"
 import { hasPermission } from "@/lib/roles"
 import { formatActivityBadgeCount, getActivityBadgeAriaLabel } from "@/lib/activityLastSeen"
 import { useAppStore } from "@/store/useAppStore"
 import { isDeveloper } from "@/lib/devAccess"
 import { useAuth } from "@/hooks/useAuth"
+import { useBilling } from "@/context/BillingContext"
+import { useHospitalSubscription } from "@/hooks/useHospitalSubscription"
 import { logoutUser } from "@/lib/services/authService"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { UserAvatar } from "@/components/shared/UserAvatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { GlobalSearch } from "@/components/search/GlobalSearch"
@@ -24,7 +28,6 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { cn, formatDisplayName } from "@/lib/utils"
 import { getRoleDisplay, getRoleBadgeClass } from "@/lib/roleDisplay"
-import { UserAvatar } from "@/components/shared/UserAvatar"
 
 const PAGE_TITLES: Record<string, string> = {
   "/": "Dashboard",
@@ -36,6 +39,7 @@ const PAGE_TITLES: Record<string, string> = {
   "/staff": "Staff Management",
   "/activity": "Activity Log",
   "/settings": "Settings",
+  "/docs": "Help & Docs",
   "/console": "Developer Console",
   "/console/flags": "Feature Flags",
   "/console/db": "Database Explorer",
@@ -61,6 +65,36 @@ export function Header({ onMenuClick }: HeaderProps) {
   const hospitalName = useAppStore((state) => state.hospitalName)
   const userRole = useAppStore((state) => state.userRole)
   const newActivityCount = useAppStore((state) => state.newActivityCount)
+  const { isTrial: legacyIsTrial, daysUntilExpiry: legacyDays } = useBilling()
+  const { state: subState } = useHospitalSubscription()
+  const isTrialActive =
+    subState && 'trial_enabled' in subState ? subState.trial_enabled : legacyIsTrial
+  const trialDaysLeft =
+    subState && 'trial_enabled' in subState ? subState.days_to_go : legacyDays
+  const hospitalId = useAppStore((state) => state.hospitalId)
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0)
+
+  useEffect(() => {
+    if (!hospitalId || !db) {
+      setUnreadNotificationCount(0)
+      return
+    }
+    const notifRef = ref(db, `notifications/${hospitalId}`)
+    const unsub = onValue(notifRef, (snap) => {
+      if (!snap.exists()) {
+        setUnreadNotificationCount(0)
+        return
+      }
+      const val = snap.val() as Record<string, { read?: boolean; resolved_at?: string | null; target_role?: string | null }>
+      const count = Object.values(val).filter(
+        (n) => !n.read && !n.resolved_at && (!n.target_role || n.target_role === userRole)
+      ).length
+      setUnreadNotificationCount(count)
+    })
+    return () => unsub()
+  }, [hospitalId, userRole])
+
+  const openNoticeCount = unreadNotificationCount
   const realRole = useAppStore((state) => state.realRole)
   const previewRole = useAppStore((state) => state.previewRole)
   const setPreviewRole = useAppStore((state) => state.setPreviewRole)
@@ -169,14 +203,28 @@ export function Header({ onMenuClick }: HeaderProps) {
             {previewRole === "doctor" ? "Exit Doctor View" : "View as Doctor"}
           </Button>
         )}
+        {userRole === 'super_admin' && isTrialActive && trialDaysLeft !== null && trialDaysLeft >= 0 && (
+          <Link
+            href="/billing"
+            className="hidden sm:inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-700 dark:text-amber-300 hover:bg-amber-500/20"
+          >
+            Trial: {trialDaysLeft}d left
+          </Link>
+        )}
         <Button
           variant="ghost"
           size="icon"
-          className="h-9 w-9 text-muted-foreground"
-          title="Notifications (placeholder)"
+          onClick={() => router.push('/notifications')}
+          className="relative h-9 w-9 text-muted-foreground"
+          title={openNoticeCount > 0 ? `${openNoticeCount} unread notification(s)` : 'Notifications'}
           aria-label="Notifications"
         >
           <Bell className="h-4 w-4" />
+          {openNoticeCount > 0 && (
+            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-semibold text-white ring-2 ring-background">
+              {openNoticeCount > 9 ? '9+' : openNoticeCount}
+            </span>
+          )}
         </Button>
 
         <DropdownMenu>
@@ -186,29 +234,13 @@ export function Header({ onMenuClick }: HeaderProps) {
               className="relative h-8 w-8 rounded-full p-0"
               aria-label="User profile menu"
             >
-              <Avatar
-                className={cn(
-                  "h-8 w-8 ring-2",
-                  userRole === "super_admin"
-                    ? "ring-purple-700 dark:ring-purple-400"
-                    : userRole === "dev" || isDevUser
-                    ? "ring-orange-600 dark:ring-orange-400"
-                    : "ring-slate-600 dark:ring-slate-400"
-                )}
-              >
-                <AvatarFallback
-                  className={cn(
-                    "text-xs font-semibold",
-                    userRole === "super_admin"
-                      ? "bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-200"
-                      : userRole === "dev" || isDevUser
-                      ? "bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-200"
-                      : "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200"
-                  )}
-                >
-                  {userInitials}
-                </AvatarFallback>
-              </Avatar>
+              <UserAvatar
+                name={currentUser?.displayName}
+                email={currentUser?.email}
+                userId={currentUser?.uid}
+                size="sm"
+                className="h-8 w-8"
+              />
               {hasPermission(userRole, 'canViewActivityLog') && formatActivityBadgeCount(newActivityCount) && (
                 <span
                   aria-label={getActivityBadgeAriaLabel(newActivityCount)}
@@ -219,44 +251,34 @@ export function Header({ onMenuClick }: HeaderProps) {
               )}
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-72 rounded-[10px] p-2.5 shadow-xl border-border/80" align="end" forceMount>
-            <DropdownMenuLabel className="font-normal px-2.5 py-2.5">
-              <div className="flex flex-col items-center text-center space-y-2">
-                <Avatar
-                  className={cn(
-                    "h-11 w-11 shrink-0 ring-2",
-                    userRole === "super_admin"
-                      ? "ring-purple-700 dark:ring-purple-400"
-                      : userRole === "dev" || isDevUser
-                      ? "ring-orange-600 dark:ring-orange-400"
-                      : "ring-slate-600 dark:ring-slate-400"
-                  )}
-                >
-                  <AvatarFallback
-                    className={cn(
-                      "text-sm font-semibold",
-                      userRole === "super_admin"
-                        ? "bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-200"
-                        : userRole === "dev" || isDevUser
-                        ? "bg-orange-100 text-orange-800 dark:bg-orange-950/60 dark:text-orange-200"
-                        : "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200"
-                    )}
-                  >
-                    {userInitials}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="w-full space-y-1.5">
-                  <p className="text-sm font-semibold leading-none truncate text-foreground">
+          <DropdownMenuContent
+            className="w-[288px] max-w-[calc(100vw-16px)] rounded-[12px] border border-border p-2 shadow-lg"
+            style={{ fontFamily: 'var(--font-dm-sans), sans-serif' }}
+            align="end"
+            forceMount
+          >
+            {/* Horizontal Header */}
+            <DropdownMenuLabel className="font-normal p-2">
+              <div className="flex items-center gap-3">
+                <UserAvatar
+                  name={currentUser?.displayName}
+                  email={currentUser?.email}
+                  userId={currentUser?.uid}
+                  size="lg"
+                  className="h-11 w-11 text-sm"
+                />
+                <div className="min-w-0 flex-1 space-y-1 text-left">
+                  <p className="truncate text-sm font-semibold leading-none text-foreground">
                     {formatDisplayName(currentUser?.displayName) || "Medical Staff"}
                   </p>
-                  <div className="flex justify-center">
+                  <div>
                     {(() => {
                       const roleInfo = getRoleDisplay(userRole || currentUser?.role)
                       return (
                         <Badge
                           variant="outline"
                           className={cn(
-                            "role-pill-shimmer text-[10px] px-2.5 py-0.5 h-5 font-medium rounded-full shrink-0",
+                            "role-pill-shimmer h-5 rounded-full px-2 text-[10px] font-medium",
                             getRoleBadgeClass(roleInfo.variant)
                           )}
                         >
@@ -265,78 +287,97 @@ export function Header({ onMenuClick }: HeaderProps) {
                       )
                     })()}
                   </div>
-                  <p className="text-xs leading-none text-muted-foreground truncate pt-0.5">
+                  <p
+                    title={currentUser?.email || "user@ehr.local"}
+                    className="truncate text-xs leading-none text-muted-foreground"
+                  >
                     {currentUser?.email || "user@ehr.local"}
-                  </p>
-                </div>
-                <div className="w-full pt-1.5 border-t border-border/40">
-                  <p className="text-[11px] leading-tight text-muted-foreground font-medium truncate">
-                    {hospitalName || "Hospital"}
                   </p>
                 </div>
               </div>
             </DropdownMenuLabel>
-            <DropdownMenuSeparator className="my-1.5" />
-            {userRole === 'super_admin' && (
-              <DropdownMenuItem asChild className="rounded-lg px-2.5 py-2">
-                <Link
-                  href="/staff"
-                  className="flex items-center gap-2.5 cursor-pointer font-medium text-slate-700 dark:text-slate-200"
-                >
-                  <Users2 className="h-4 w-4 text-muted-foreground shrink-0" />
-                  <span>Staff</span>
-                </Link>
-              </DropdownMenuItem>
-            )}
-            {hasPermission(userRole, 'canViewActivityLog') && (
-              <DropdownMenuItem asChild className="rounded-lg px-2.5 py-2">
-                <Link
-                  href="/activity"
-                  className="flex items-center justify-between gap-2.5 cursor-pointer font-medium text-slate-700 dark:text-slate-200"
-                >
-                  <span className="flex items-center gap-2.5">
-                    <ClipboardList className="h-4 w-4 text-muted-foreground shrink-0" />
-                    <span>Activity Log</span>
-                  </span>
-                  {formatActivityBadgeCount(newActivityCount) && (
-                    <span
-                      aria-label={getActivityBadgeAriaLabel(newActivityCount)}
-                      className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-muted px-1.5 text-[11px] font-semibold text-foreground"
-                    >
-                      {formatActivityBadgeCount(newActivityCount)}
+
+            {/* Workspace row (no divider above it) */}
+            <div className="mt-1 flex items-center gap-2.5 px-2.5 py-2">
+              <Building2 className="h-[18px] w-[18px] shrink-0 text-muted-foreground" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium leading-tight text-foreground">
+                  {hospitalName || "Hospital"}
+                </p>
+                <p className="text-[11px] leading-tight text-muted-foreground">Hospital</p>
+              </div>
+            </div>
+
+            <DropdownMenuSeparator className="my-1" />
+
+            {/* Menu items */}
+            <div className="space-y-1">
+              {userRole === 'super_admin' && (
+                <DropdownMenuItem asChild className={cn("h-10 rounded-md px-2.5", pathname === "/staff" && "bg-muted font-semibold")}>
+                  <Link href="/staff" className="flex items-center gap-2.5 cursor-pointer text-sm">
+                    <Users2 className="h-[18px] w-[18px] text-muted-foreground shrink-0" />
+                    <span>Staff</span>
+                  </Link>
+                </DropdownMenuItem>
+              )}
+              {hasPermission(userRole, 'canViewActivityLog') && (
+                <DropdownMenuItem asChild className={cn("h-10 rounded-md px-2.5", pathname === "/activity" && "bg-muted font-semibold")}>
+                  <Link href="/activity" className="flex items-center justify-between gap-2.5 cursor-pointer text-sm">
+                    <span className="flex items-center gap-2.5">
+                      <ClipboardList className="h-[18px] w-[18px] text-muted-foreground shrink-0" />
+                      <span>Activity Log</span>
                     </span>
-                  )}
+                    {formatActivityBadgeCount(newActivityCount) && (
+                      <span
+                        aria-label={getActivityBadgeAriaLabel(newActivityCount)}
+                        className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-muted px-1.5 text-[11px] font-semibold text-foreground"
+                      >
+                        {formatActivityBadgeCount(newActivityCount)}
+                      </span>
+                    )}
+                  </Link>
+                </DropdownMenuItem>
+              )}
+              {userRole === 'super_admin' && (
+                <DropdownMenuItem asChild className={cn("h-10 rounded-md px-2.5", pathname === "/billing" && "bg-muted font-semibold")}>
+                  <Link href="/billing" className="flex items-center gap-2.5 cursor-pointer text-sm">
+                    <CreditCard className="h-[18px] w-[18px] text-muted-foreground shrink-0" />
+                    <span>Billing &amp; Subscription</span>
+                  </Link>
+                </DropdownMenuItem>
+              )}
+              {(userRole === 'super_admin' || isDevUser) && (
+                <DropdownMenuItem asChild className={cn("h-10 rounded-md px-2.5", pathname === "/settings" && "bg-muted font-semibold")}>
+                  <Link href="/settings" className="flex items-center gap-2.5 cursor-pointer text-sm">
+                    <Settings className="h-[18px] w-[18px] text-muted-foreground shrink-0" />
+                    <span>Settings</span>
+                  </Link>
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem asChild className={cn("h-10 rounded-md px-2.5", pathname.startsWith("/docs") && "bg-muted font-semibold")}>
+                <Link href="/docs" className="flex items-center gap-2.5 cursor-pointer text-sm">
+                  <BookOpen className="h-[18px] w-[18px] text-muted-foreground shrink-0" />
+                  <span>Help &amp; Docs</span>
                 </Link>
               </DropdownMenuItem>
-            )}
-            <DropdownMenuItem asChild className="rounded-lg px-2.5 py-2">
-              <Link
-                href="/settings"
-                className="flex items-center gap-2.5 cursor-pointer font-medium text-slate-700 dark:text-slate-200"
-              >
-                <Settings className="h-4 w-4 text-muted-foreground shrink-0" />
-                <span>Settings</span>
-              </Link>
-            </DropdownMenuItem>
-            {isDevUser && (
-              <>
-                <DropdownMenuItem asChild className="rounded-lg px-2.5 py-2">
-                  <Link
-                    href="/console"
-                    className="flex items-center gap-2.5 cursor-pointer font-medium text-slate-700 dark:text-slate-200"
-                  >
-                    <TerminalSquare className="h-4 w-4 text-emerald-600 shrink-0" />
+              {isDevUser && (
+                <DropdownMenuItem asChild className={cn("h-10 rounded-md px-2.5", pathname.startsWith("/console") && "bg-muted font-semibold")}>
+                  <Link href="/console" className="flex items-center gap-2.5 cursor-pointer text-sm">
+                    <TerminalSquare className="h-[18px] w-[18px] text-muted-foreground shrink-0" />
                     <span>Developer Console</span>
                   </Link>
                 </DropdownMenuItem>
-              </>
-            )}
-            <DropdownMenuSeparator className="my-2" />
+              )}
+            </div>
+
+            <DropdownMenuSeparator className="my-1" />
+
             <DropdownMenuItem
               onClick={handleSignOut}
-              className="mt-1 justify-center rounded-lg bg-red-500/85 px-3 py-2 text-center font-medium text-white cursor-pointer hover:bg-red-500 focus:bg-red-500 focus:text-white"
+              className="h-10 rounded-md px-2.5 flex items-center gap-2.5 cursor-pointer text-sm text-foreground hover:bg-destructive/10 hover:text-destructive focus:bg-destructive/10 focus:text-destructive"
             >
-              Sign out
+              <LogOut className="h-[18px] w-[18px] shrink-0" />
+              <span>Sign out</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

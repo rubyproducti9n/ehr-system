@@ -21,6 +21,8 @@ import { SphereLoader } from "@/components/brand/SphereLoader"
 import { migrateUserStructureIfNeeded } from "@/lib/services/authService"
 import { isDeveloper } from "@/lib/devAccess"
 import { useBillingStatus } from "@/hooks/useBillingStatus"
+import { useHospitalSubscription } from "@/hooks/useHospitalSubscription"
+import type { SubscriptionState } from "@/lib/services/subscriptionServer"
 import { SuspendOverlay } from "@/components/billing/SuspendOverlay"
 import { TrialExpiryDialog } from "@/components/billing/TrialExpiryDialog"
 import { hasAcknowledgedDialogToday, setDialogAcknowledgedToday } from "@/lib/billingStorage"
@@ -83,6 +85,7 @@ export default function DashboardLayout({
   const hospitalId = typeof rawHospitalId === 'string' ? rawHospitalId.trim() : ''
   const billing = useBillingStatus(hospitalId)
   const { loading: billingLoading, isTrialExpiringSoon, isSuspended, isTrial, isTrialExpired, trialEndDate, daysUntilExpiry, suspendMessage } = billing
+  const { state: subState } = useHospitalSubscription(hospitalId)
 
   const billingValue = useMemo(
     () => ({
@@ -370,6 +373,58 @@ export default function DashboardLayout({
     return <SuspendOverlay message={suspendMessage} />
   }
 
+  // Gate 3.5: restricted subscription for Admin (except on /billing)
+  const isSubRestrictedForAdmin =
+    userRole === 'super_admin' &&
+    pathname !== '/billing' &&
+    subState &&
+    'stage' in subState &&
+    subState.stage === 'restricted'
+
+  if (isSubRestrictedForAdmin) {
+    const sub = subState as SubscriptionState
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/95 p-4 backdrop-blur-sm">
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="restricted-title"
+          aria-describedby="restricted-desc"
+          className="w-full max-w-md rounded-lg border border-border bg-card p-6 shadow-lg"
+        >
+          <h2 id="restricted-title" className="text-lg font-semibold text-foreground">
+            Your subscription payment is overdue
+          </h2>
+          <p id="restricted-desc" className="mt-2 text-sm text-muted-foreground">
+            Your hospital&apos;s subscription is overdue by {Math.abs(sub.days_to_go)} days. Amount due: {sub.currency} {sub.amount_due}.
+          </p>
+          <div className="mt-6 flex flex-col gap-2">
+            <Button asChild className="w-full">
+              <a href="/home#contact">Contact us</a>
+            </Button>
+            <Button asChild variant="outline" className="w-full">
+              <a href="/billing">View billing details</a>
+            </Button>
+            <Button
+              variant="ghost"
+              className="w-full text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={async () => {
+                try {
+                  await signOut(auth)
+                } finally {
+                  useAppStore.getState().clearSession()
+                  window.location.href = "/home"
+                }
+              }}
+            >
+              Sign out
+            </Button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   // Gate 3: normal render with optional trial dialog
   return (
     <BillingProvider value={billingValue}>
@@ -394,8 +449,8 @@ export default function DashboardLayout({
           {/* Main Content Area: offset 240px/64px from left on desktop, 56px from top */}
           <main
             className={cn(
-              "pt-14 transition-all duration-300 ease-in-out",
-              sidebarCollapsed ? "lg:pl-16" : "lg:pl-60"
+              "pt-14 transition-all duration-200 ease-out motion-reduce:transition-none",
+              sidebarCollapsed ? "md:pl-[72px]" : "md:pl-[260px]"
             )}
           >
             {previewRole === 'doctor' && (
@@ -413,6 +468,18 @@ export default function DashboardLayout({
               </div>
             )}
             <div className="p-4 sm:p-6">
+              {userRole !== 'super_admin' &&
+                userRole !== 'dev' &&
+                subState &&
+                'restricted' in subState &&
+                subState.restricted && (
+                  <div
+                    role="status"
+                    className="mb-4 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-medium text-foreground"
+                  >
+                    Account is in restricted mode. Please contact your administrator.
+                  </div>
+                )}
               {(() => {
                 const BREADCRUMB_LABELS: Record<string, string> = {
                   '/patients': 'Patients',
@@ -423,6 +490,8 @@ export default function DashboardLayout({
                   '/medications': 'Medication',
                   '/staff': 'Staff',
                   '/activity': 'Activity Log',
+                  '/billing': 'Billing & Subscription',
+                  '/notifications': 'Notifications',
                   '/settings': 'Settings',
                   '/hospital-profile': 'Hospital Profile',
                 }
@@ -431,7 +500,11 @@ export default function DashboardLayout({
                 )
                 if (!matched) return null
                 return (
-                  <nav aria-label="Breadcrumb" className="mb-4 text-xs text-muted-foreground">
+                  <nav
+                    aria-label="Breadcrumb"
+                    className="mb-4 text-xs text-muted-foreground"
+                    style={{ fontFamily: 'var(--font-dm-sans), sans-serif' }}
+                  >
                     <a href="/dashboard" className="hover:text-foreground">
                       Dashboard
                     </a>

@@ -8,7 +8,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "check:docs": "node scripts/check-docs-confidentiality.mjs"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.2.6",

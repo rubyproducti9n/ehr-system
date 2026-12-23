@@ -19,6 +19,7 @@ import {
   Building2,
   LogIn,
   X,
+  BookOpen,
 } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { usePatients } from '@/hooks/usePatients'
@@ -26,6 +27,9 @@ import { useProviders } from '@/hooks/useProviders'
 import { useFacilities } from '@/hooks/useFacilities'
 import { useAppointments } from '@/hooks/useAppointments'
 import { useBackendHealth } from '@/hooks/useBackendHealth'
+import { useHospitalSubscription } from '@/hooks/useHospitalSubscription'
+import { SubscriptionBanner } from '@/components/billing/SubscriptionBanner'
+import type { SubscriptionState } from '@/lib/services/subscriptionServer'
 import { useAppStore } from '@/store/useAppStore'
 import { StatCard } from '@/components/shared/StatCard'
 import { NewPatientSheet } from '@/components/patients/NewPatientSheet'
@@ -80,6 +84,7 @@ export default function DashboardPage() {
   const [learnMoreOpen, setLearnMoreOpen] = useState(false)
 
   const { status: backendStatus } = useBackendHealth(user?.email || '', userRole, null)
+  const { state: subscriptionState } = useHospitalSubscription()
 
   // Facility Map for fast lookup
   const facilityMap = useMemo(() => {
@@ -146,6 +151,9 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-8">
+      {isSuperAdmin && subscriptionState && 'next_due_date' in subscriptionState && (
+        <SubscriptionBanner state={subscriptionState as SubscriptionState} />
+      )}
       <HospitalProfileReminder />
       {billing.isTrialExpiringSoon && !isSuperAdmin && billing.trialEndDate && hospitalId && (
         <TrialWarningCard
@@ -487,6 +495,24 @@ export default function DashboardPage() {
               </p>
               <p className="text-xs text-muted-foreground">
                 Book a consult or routine checkup
+              </p>
+            </div>
+          </div>
+
+          {/* Help & Docs */}
+          <div
+            onClick={() => router.push('/docs')}
+            className="flex flex-col items-center justify-center p-5 rounded-xl border border-border bg-card shadow-sm hover:bg-muted/40 cursor-pointer transition-all hover:border-foreground/20 text-center space-y-2 group"
+          >
+            <div className="p-3 rounded-full bg-primary/10 text-primary group-hover:scale-110 transition-transform">
+              <BookOpen className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-foreground">
+                Help &amp; Docs
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Guides and answers for your daily tasks
               </p>
             </div>
           </div>

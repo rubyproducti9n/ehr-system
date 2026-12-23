@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react'
 import { ref, get, set } from 'firebase/database'
 import { db } from '@/lib/firebase'
 import { useAllHospitals } from '@/hooks/useAllHospitals'
+import { SubscriptionSettingsPanel } from '@/components/console/SubscriptionSettingsPanel'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -142,7 +143,15 @@ export default function ConsoleBillingPage() {
   const loading = hospitalsLoading || loadingBilling
 
   return (
-    <div className="p-6 space-y-6 bg-slate-50 min-h-full text-slate-900">
+    <div
+      className="p-6 space-y-6 min-h-full"
+      style={{
+        fontFamily: 'var(--font-dm-sans), sans-serif',
+        backgroundColor: 'var(--paper)',
+        color: 'var(--ink)',
+      }}
+    >
+      <SubscriptionSettingsPanel />
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 pb-5">
         <div>

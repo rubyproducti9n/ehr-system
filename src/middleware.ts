@@ -14,7 +14,11 @@ export function middleware(req: NextRequest) {
 
   if (!session) {
     if (!isPublicPath) {
-      return NextResponse.redirect(new URL('/login', req.url))
+      const loginUrl = new URL('/login', req.url)
+      if (pathname.startsWith('/docs')) {
+        loginUrl.searchParams.set('returnUrl', pathname + req.nextUrl.search)
+      }
+      return NextResponse.redirect(loginUrl)
     }
     return NextResponse.next()
   }

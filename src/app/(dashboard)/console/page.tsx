@@ -224,11 +224,21 @@ export default function ConsolePage() {
   }
 
   return (
-    <div className="p-6 space-y-8 bg-slate-50 min-h-full text-slate-900">
+    <div
+      className="p-6 space-y-8 min-h-full"
+      style={{
+        fontFamily: 'var(--font-dm-sans), sans-serif',
+        backgroundColor: 'var(--paper)',
+        color: 'var(--ink)',
+      }}
+    >
       {/* Top action header for Dev Export */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b pb-5" style={{ borderColor: 'var(--line)' }}>
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          <h1
+            className="text-2xl sm:text-3xl font-normal tracking-[-0.02em]"
+            style={{ fontFamily: 'var(--font-fraunces), Georgia, serif', color: 'var(--ink)' }}
+          >
             Developer Console
           </h1>
           <p className="text-xs text-slate-500 mt-1">

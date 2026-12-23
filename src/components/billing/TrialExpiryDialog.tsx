@@ -40,7 +40,7 @@ export function TrialExpiryDialog({
         hideCloseButton
         onPointerDownOutside={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => e.preventDefault()}
-        className="sm:max-w-md [&>button:last-child]:hidden"
+        className="sm:max-w-md"
       >
         <DialogHeader className="flex flex-col items-center justify-center space-y-3 text-center sm:text-center">
           <div className="flex items-center justify-center text-amber-500">
@@ -62,7 +62,7 @@ export function TrialExpiryDialog({
         </div>
 
         <div className="border rounded-lg p-3 bg-muted mt-2 text-sm text-center">
-          Contact: support@myaarogyam.com
+          Contact: my.aarogyam.in@gmail.com
         </div>
 
         <div className="flex items-start gap-3 mt-4 p-3 border rounded-lg">
@@ -78,7 +78,7 @@ export function TrialExpiryDialog({
 
         <Button
           type="button"
-          className="w-full mt-4"
+          className="w-full mt-4 bg-primary text-primary-foreground disabled:opacity-50"
           disabled={!acknowledged}
           onClick={onDismiss}
         >

@@ -51,6 +51,16 @@ const ACTION_MAP: Record<string, ActionDisplay> = {
   'encounter.create': { label: 'Encounter recorded', tone: 'info', icon: 'activity' },
   'adt_event.create': { label: 'ADT event recorded', tone: 'info', icon: 'activity' },
   'settings.update': { label: 'Settings updated', tone: 'info', icon: 'shield' },
+  'subscription.renew': { label: 'Subscription renewed', tone: 'success', icon: 'user-check' },
+  'subscription.void': { label: 'Subscription payment voided', tone: 'warning', icon: 'alert-triangle' },
+  'subscription.date_change': { label: 'Subscription date changed', tone: 'info', icon: 'file-edit' },
+  'subscription.update': { label: 'Subscription updated', tone: 'info', icon: 'shield' },
+  'subscription.warning': { label: 'Billing warning sent', tone: 'warning', icon: 'alert-triangle' },
+  'subscription.convert_trial': { label: 'Trial converted to paid', tone: 'success', icon: 'user-check' },
+  'subscription.suspend': { label: 'Hospital suspended', tone: 'danger', icon: 'alert-triangle' },
+  'subscription.unsuspend': { label: 'Hospital reactivated', tone: 'success', icon: 'user-check' },
+  'subscription.archive': { label: 'Hospital archived', tone: 'warning', icon: 'trash' },
+  'subscription.restore': { label: 'Hospital restored', tone: 'success', icon: 'user-check' },
 }
 
 export function getActionDisplay(actionCode?: string | null): ActionDisplay {

@@ -280,9 +280,22 @@ export default function HospitalProfilePage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
+    <div
+      className="max-w-4xl mx-auto space-y-6 rounded-xl border p-6 sm:p-8"
+      style={{
+        fontFamily: 'var(--font-dm-sans), sans-serif',
+        backgroundColor: 'var(--paper)',
+        borderColor: 'var(--line)',
+        color: 'var(--ink)',
+      }}
+    >
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
+        <h1
+          className="text-2xl sm:text-3xl font-normal tracking-[-0.02em]"
+          style={{ fontFamily: 'var(--font-fraunces), Georgia, serif', color: 'var(--ink)' }}
+        >
+          Settings
+        </h1>
         <p className="text-sm text-muted-foreground">
           Configure your hospital header, timings, and doctor details auto-injected into digital prescriptions.
         </p>
@@ -315,7 +328,7 @@ export default function HospitalProfilePage() {
             Hospital & Prescription Header
           </CardTitle>
           <CardDescription>
-            Stored under <code>/hospitalProfiles/{hospitalId}</code>.
+            Configure your hospital&apos;s header details for digital prescriptions.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -539,7 +552,7 @@ export default function HospitalProfilePage() {
             Doctor Prescription Profiles
           </CardTitle>
           <CardDescription>
-            Stored under <code>/doctorProfiles/{'{uid}'}</code>. Admins can edit all doctors in their hospital.
+            Admins can edit all doctors in their hospital.
           </CardDescription>
         </CardHeader>
         <CardContent>

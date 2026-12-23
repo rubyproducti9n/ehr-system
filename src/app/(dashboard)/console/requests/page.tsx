@@ -337,9 +337,16 @@ export default function DevConsolePage() {
   }
 
   return (
-    <div className="w-full py-5 px-4 sm:px-6 space-y-5">
+    <div
+      className="w-full min-h-full py-5 px-4 sm:px-6 space-y-5"
+      style={{
+        fontFamily: 'var(--font-dm-sans), sans-serif',
+        backgroundColor: 'var(--paper)',
+        color: 'var(--ink)',
+      }}
+    >
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b" style={{ borderColor: 'var(--line)' }}>
         <p className="text-sm text-muted-foreground">
           Review hospital registrations and manage tenant billing access.
         </p>

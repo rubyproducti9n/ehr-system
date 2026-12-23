@@ -763,7 +763,15 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div
+      className="space-y-6 max-w-4xl rounded-xl border p-6 sm:p-8"
+      style={{
+        fontFamily: 'var(--font-dm-sans), sans-serif',
+        backgroundColor: 'var(--paper)',
+        borderColor: 'var(--line)',
+        color: 'var(--ink)',
+      }}
+    >
       <HospitalProfilePage />
       {/* Page Header */}
       <div>
