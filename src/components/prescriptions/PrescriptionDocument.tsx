@@ -209,11 +209,6 @@ export function PrescriptionDocument({
           <span className="font-semibold">
             {prescription.patientSnapshot?.name || '—'}
           </span>
-          {prescription.patientSnapshot?.patientId && (
-            <span className="text-slate-500 ml-1">
-              ({prescription.patientSnapshot.patientId})
-            </span>
-          )}
         </div>
         <div className="text-right">
           <span className="text-slate-500">Date:</span>{' '}
@@ -238,7 +233,7 @@ export function PrescriptionDocument({
           <div className="text-right">
             <span className="text-slate-500">Vitals:</span>{' '}
             {[
-              prescription.vitals?.temp ? `Temp ${prescription.vitals.temp}°F` : null,
+              prescription.vitals?.temp ? `Temp ${prescription.vitals.temp}°C` : null,
               prescription.vitals?.bp ? `BP ${prescription.vitals.bp}` : null,
               prescription.vitals?.pulse ? `Pulse ${prescription.vitals.pulse}` : null,
               prescription.vitals?.weight ? `Wt ${prescription.vitals.weight}kg` : null,
@@ -349,7 +344,7 @@ export function PrescriptionDocument({
       {/* Optional Vitals Trend Charts */}
       {showCharts && (
         <div className="py-3 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <MiniTrendChart title="Temperature Trend" points={tempPoints} unit="°F" />
+          <MiniTrendChart title="Temperature Trend" points={tempPoints} unit="°C" />
           <MiniTrendChart title="Systolic BP Trend" points={bpPoints} unit="mmHg" />
         </div>
       )}

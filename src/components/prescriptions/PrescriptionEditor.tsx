@@ -87,6 +87,7 @@ export function PrescriptionEditor({ prescriptionId, initialPatientId }: Prescri
 
   // Hospital profile completeness warning & profiles for preview
   const [missingProfileFields, setMissingProfileFields] = useState<string[]>([])
+  const [profileLoaded, setProfileLoaded] = useState(false)
   const [hospitalProfile, setHospitalProfile] = useState<Partial<HospitalProfile> | null>(null)
   const [doctorProfile, setDoctorProfile] = useState<Partial<DoctorProfile> | null>(null)
   const [vitalsHistory, setVitalsHistory] = useState<VitalsPoint[]>([])
@@ -94,6 +95,18 @@ export function PrescriptionEditor({ prescriptionId, initialPatientId }: Prescri
   // Patient selection
   const [patientSearch, setPatientSearch] = useState('')
   const [patientDropdownOpen, setPatientDropdownOpen] = useState(false)
+  const patientDropdownRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!patientDropdownOpen) return
+    const handleClickOutside = (e: MouseEvent) => {
+      if (patientDropdownRef.current && !patientDropdownRef.current.contains(e.target as Node)) {
+        setPatientDropdownOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [patientDropdownOpen])
   const [selectedPatientId, setSelectedPatientId] = useState('')
   const [patientSnapshot, setPatientSnapshot] = useState<PatientSnapshot>({
     name: '',
@@ -148,6 +161,7 @@ export function PrescriptionEditor({ prescriptionId, initialPatientId }: Prescri
           const hpVal = hpSnap.exists() ? hpSnap.val() : null
           setHospitalProfile(hpVal)
           setMissingProfileFields(getHospitalProfileMissingFields(hpVal))
+          setProfileLoaded(true)
           if (dpSnap && dpSnap.exists()) {
             setDoctorProfile(dpSnap.val())
           }
@@ -163,7 +177,10 @@ export function PrescriptionEditor({ prescriptionId, initialPatientId }: Prescri
           }
         }
       } catch {
-        // Non-blocking
+        if (active) {
+          setMissingProfileFields(getHospitalProfileMissingFields(null))
+          setProfileLoaded(true)
+        }
       }
     }
     loadMeta()
@@ -406,15 +423,19 @@ export function PrescriptionEditor({ prescriptionId, initialPatientId }: Prescri
   return (
     <div className="space-y-4">
       {missingProfileFields.length > 0 && (
-        <Alert>
+        <Alert className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400">
           <AlertTriangle className="h-4 w-4" />
           <AlertTitle>Hospital prescription header incomplete</AlertTitle>
           <AlertDescription>
             Missing: {missingProfileFields.join(', ')}.{' '}
-            {isAdmin && (
+            {isAdmin ? (
               <Link href="/hospital-profile" className="underline font-medium">
                 Complete Hospital Profile
               </Link>
+            ) : (
+              <span>
+                Please contact your hospital Admin to fill in the required hospital details. Print and download are disabled until completed.
+              </span>
             )}
           </AlertDescription>
         </Alert>
@@ -428,9 +449,9 @@ export function PrescriptionEditor({ prescriptionId, initialPatientId }: Prescri
             <Label className="text-xs font-semibold uppercase text-muted-foreground">
               Patient *
             </Label>
-            <div className="relative">
+            <div className="relative" ref={patientDropdownRef}>
               <Input
-                placeholder="Search patient by name, ID, or phone..."
+                placeholder="Search patient by name or phone..."
                 value={patientSearch}
                 onFocus={() => setPatientDropdownOpen(true)}
                 onChange={(e) => {
@@ -447,8 +468,10 @@ export function PrescriptionEditor({ prescriptionId, initialPatientId }: Prescri
                       onClick={() => selectPatient(p)}
                       className="w-full text-left px-3 py-2 text-sm hover:bg-muted flex items-center justify-between"
                     >
-                      <span>{p.name || p.id}</span>
-                      <span className="text-xs text-muted-foreground">{(p as any).phone || p.id}</span>
+                      <span>{p.name || 'Patient'}</span>
+                      {(p as any).phone && (
+                        <span className="text-xs text-muted-foreground">{(p as any).phone}</span>
+                      )}
                     </button>
                   ))}
                   <button
@@ -466,8 +489,7 @@ export function PrescriptionEditor({ prescriptionId, initialPatientId }: Prescri
               )}
             </div>
             {selectedPatientId && (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-muted-foreground bg-muted/40 p-2.5 rounded-md">
-                <div><strong>ID:</strong> {patientSnapshot.patientId}</div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs text-muted-foreground bg-muted/40 p-2.5 rounded-md">
                 <div><strong>Age:</strong> {patientSnapshot.age || '—'}</div>
                 <div><strong>Gender:</strong> {patientSnapshot.gender || '—'}</div>
                 <div><strong>Address:</strong> {patientSnapshot.address || '—'}</div>
@@ -503,7 +525,7 @@ export function PrescriptionEditor({ prescriptionId, initialPatientId }: Prescri
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <Input
-                placeholder="Temp (°F)"
+                placeholder="Temp (°C)"
                 value={vitals.temp || ''}
                 onChange={(e) => {
                   setVitals({ ...vitals, temp: e.target.value })
@@ -778,13 +800,14 @@ export function PrescriptionEditor({ prescriptionId, initialPatientId }: Prescri
         <div className="lg:col-span-5 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Live A4 Preview
+              Preview
             </span>
             <div className="flex items-center gap-2">
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
+                disabled={!profileLoaded || missingProfileFields.length > 0}
                 onClick={() => window.print()}
                 className="gap-1.5 h-8 text-xs"
               >
@@ -795,6 +818,7 @@ export function PrescriptionEditor({ prescriptionId, initialPatientId }: Prescri
                 type="button"
                 size="sm"
                 variant="outline"
+                disabled={!profileLoaded || missingProfileFields.length > 0}
                 onClick={() => window.print()}
                 className="gap-1.5 h-8 text-xs"
               >
