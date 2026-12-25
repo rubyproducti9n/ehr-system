@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { ref, get, runTransaction } from 'firebase/database'
-import { db } from '@/lib/firebase'
+import { db, auth } from '@/lib/firebase'
 import { useAppStore } from '@/store/useAppStore'
 import { isDeveloper } from '@/lib/devAccess'
 import {
@@ -211,11 +211,22 @@ export default function HospitalProfilePage() {
 
     setSaving(true)
     try {
-      await runTransaction(ref(db, `hospitalProfiles/${hospitalId}`), (current) => ({
-        ...(current || {}),
-        ...profile,
-        updatedAt: new Date().toISOString(),
-      }))
+      const token = await auth.currentUser?.getIdToken()
+      if (!token) {
+        throw new Error('Not authenticated')
+      }
+      const res = await fetch('/api/hospital-profile', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ hospitalId, profile }),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        throw new Error(data.error || 'Could not save hospital profile.')
+      }
       toast({
         title: 'Hospital profile saved',
         description: 'Prescription header & settings updated successfully.',

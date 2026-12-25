@@ -20,10 +20,7 @@ export const SIDEBAR_MAIN_ITEMS: SidebarItemConfig[] = [
   { label: 'Medication', href: '/medications', permission: 'canViewClinicalRecords' },
 ]
 
-export const SIDEBAR_ADMIN_ITEMS: SidebarItemConfig[] = [
-  { label: 'Staff', href: '/staff', permission: 'canManageStaff' },
-  { label: 'Activity Log', href: '/activity', permission: 'canViewActivityLog', countKey: 'activity' },
-]
+export const SIDEBAR_ADMIN_ITEMS: SidebarItemConfig[] = []
 
 export function formatBadgeCount(count: number): string | null {
   if (!Number.isFinite(count) || count <= 0) return null

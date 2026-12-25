@@ -72,6 +72,7 @@ export default function DashboardLayout({
 
   const { user, loading } = useAuth()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [readOnlyDialogOpen, setReadOnlyDialogOpen] = useState(false)
   const [isRehydrating, setIsRehydrating] = useState(false)
   const [showTrialDialog, setShowTrialDialog] = useState(false)
 
@@ -368,10 +369,28 @@ export default function DashboardLayout({
     return <PageLoader />
   }
 
-  // Gate 3: suspended (includes expired trial)
-  if (isSuspended) {
-    return <SuspendOverlay message={suspendMessage} />
+  const isDevUser = isDeveloper(currentUser, userRole)
+  const isRestrictedStage =
+    !isDevUser &&
+    subState &&
+    (('stage' in subState && subState.stage === 'restricted') ||
+      ('restricted' in subState && Boolean(subState.restricted))) &&
+    !pathname.startsWith('/billing') &&
+    !pathname.startsWith('/docs')
+
+  // Gate 3: suspended (includes expired trial) or full_block restriction
+  if (isSuspended || (isRestrictedStage && subState.restriction_mode === 'full_block')) {
+    return (
+      <SuspendOverlay
+        message={
+          suspendMessage ||
+          'Access to this hospital is currently restricted due to an overdue balance. Please contact your administrator.'
+        }
+      />
+    )
   }
+
+  const isReadOnlyRestricted = Boolean(isRestrictedStage && subState.restriction_mode === 'read_only')
 
   // Gate 3.5: restricted subscription for Admin (except on /billing)
   const isSubRestrictedForAdmin =
@@ -467,7 +486,48 @@ export default function DashboardLayout({
                 </button>
               </div>
             )}
-            <div className="p-4 sm:p-6">
+            <div
+              className="p-4 sm:p-6"
+              onSubmitCapture={(e) => {
+                if (isReadOnlyRestricted) {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setReadOnlyDialogOpen(true)
+                }
+              }}
+              onClickCapture={(e) => {
+                if (!isReadOnlyRestricted) return
+                const target = (e.target as HTMLElement | null)?.closest('button, a')
+                if (!target) return
+                const href = target.getAttribute('href') || ''
+                const text = (target.textContent || '').trim().toLowerCase()
+                const isWriteAction =
+                  href.includes('/prescriptions/new') ||
+                  /^(add|new|register|schedule|import|create|edit|delete|save|upload)\b/.test(text) ||
+                  /\b(add |new |register |schedule |import |create )/.test(text)
+                if (isWriteAction) {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setReadOnlyDialogOpen(true)
+                }
+              }}
+            >
+              <Dialog open={readOnlyDialogOpen} onOpenChange={setReadOnlyDialogOpen}>
+                <DialogContent className="sm:max-w-md">
+                  <DialogHeader>
+                    <DialogTitle>Read-Only Mode Active</DialogTitle>
+                    <DialogDescription>
+                      Adding or modifying records (such as patients, prescriptions, staff, or medications) is currently
+                      disabled. Please contact your hospital Admin to restore full access.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <DialogFooter>
+                    <Button type="button" onClick={() => setReadOnlyDialogOpen(false)}>
+                      OK
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
               {userRole !== 'super_admin' &&
                 userRole !== 'dev' &&
                 subState &&

@@ -298,10 +298,10 @@ export function Sidebar({ mobileOpen = false, onMobileOpenChange }: SidebarProps
         <div
           className={cn(
             "flex h-14 items-center border-b border-border transition-all duration-150 motion-reduce:transition-none",
-            expanded ? "justify-between px-4" : "justify-center px-2"
+            expanded ? "justify-between px-3" : "justify-center px-2"
           )}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
             <Activity className="h-5 w-5 text-primary shrink-0" aria-hidden="true" />
             {expanded && (
               <div className="min-w-0 flex-1">

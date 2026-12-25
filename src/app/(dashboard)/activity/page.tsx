@@ -29,6 +29,7 @@ import {
 } from 'lucide-react'
 import { useActivityLogs } from '@/hooks/useActivityLogs'
 import { useAppStore } from '@/store/useAppStore'
+import { isDeveloper } from '@/lib/devAccess'
 import { hasPermission } from '@/lib/roles'
 import { readLastSeen, writeLastSeen } from '@/lib/activityLastSeen'
 import { deriveCategory } from '@/lib/services/activityLogService'
@@ -207,6 +208,9 @@ export default function ActivityLogPage() {
     const q = search.trim().toLowerCase()
 
     return logs.filter((log) => {
+      if (!isDeveloper(currentUser, userRole) && isDeveloper(log.performedBy?.email, log.performedBy?.role || log.actor_role)) {
+        return false
+      }
       const role = log.actor_role || log.performedBy?.role || ''
       if (roleFilter !== 'all' && role !== roleFilter) return false
 

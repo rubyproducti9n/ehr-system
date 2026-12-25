@@ -1,6 +1,13 @@
 'use client'
 
 import React, { useState, useEffect, useMemo } from 'react'
+import { Instrument_Sans } from 'next/font/google'
+
+const instrumentSans = Instrument_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  display: 'swap',
+})
 import { auth } from '@/lib/firebase'
 import { formatDate, cn } from '@/lib/utils'
 import type { SubscriptionState, SubscriptionPayment } from '@/lib/services/subscriptionServer'
@@ -551,14 +558,21 @@ export function SubscriptionSettingsPanel() {
 
       {/* Sectioned Edit Dialog */}
       <Dialog open={!!editingItem} onOpenChange={(o) => !o && setEditingItem(null)}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className={`${instrumentSans.className} max-h-[90vh] overflow-y-auto sm:max-w-2xl rounded-[12px] border border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] p-6 sm:p-7 space-y-5`}>
           {editingItem && (
             <>
-              <DialogHeader>
-                <div className="flex items-center justify-between gap-2">
+              <DialogHeader className="border-b border-[var(--line)] pb-4">
+                <div className="flex items-center justify-between gap-3">
                   <div>
-                    <DialogTitle>{editingItem.name}</DialogTitle>
-                    <DialogDescription>{editingItem.code}</DialogDescription>
+                    <DialogTitle
+                      className="text-2xl font-medium tracking-[-0.02em] text-[var(--ink)]"
+                      style={{ fontFamily: 'var(--font-fraunces), Georgia, serif' }}
+                    >
+                      {editingItem.name}
+                    </DialogTitle>
+                    <DialogDescription className="mt-0.5 font-mono text-xs text-[var(--ink-3)]">
+                      {editingItem.code}
+                    </DialogDescription>
                   </div>
                   <Badge variant="outline" className={getStatusBadgeClass(getDerivedStatus(editingItem.state))}>
                     {getDerivedStatus(editingItem.state)}
@@ -574,15 +588,15 @@ export function SubscriptionSettingsPanel() {
 
               <div className="space-y-5 text-xs">
                 {/* A. Plan */}
-                <fieldset disabled={suspended} className="space-y-3 rounded-md border border-border p-3.5 disabled:opacity-60">
-                  <legend className="px-1 font-semibold text-foreground">A. Plan</legend>
-                  <div className="grid gap-3 sm:grid-cols-3">
+                <fieldset disabled={suspended} className="space-y-4 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5 disabled:opacity-60">
+                  <legend className="px-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-2)]">A. Plan</legend>
+                  <div className="grid gap-4 sm:grid-cols-3">
                     <div>
-                      <Label>Cycle</Label>
+                      <Label className="text-xs font-medium text-[var(--ink-2)]">Cycle</Label>
                       <select
                         value={cycle}
                         onChange={(e) => setCycle(e.target.value as SubscriptionCycle)}
-                        className="mt-1 h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs"
+                        className="mt-1.5 h-10 w-full rounded-[6px] border border-[var(--line)] bg-[var(--surface)] px-3 text-sm text-[var(--ink)]"
                       >
                         <option value="1_month">1 Month</option>
                         <option value="6_months">6 Months</option>
@@ -590,45 +604,45 @@ export function SubscriptionSettingsPanel() {
                       </select>
                     </div>
                     <div>
-                      <Label>Amount ({currency})</Label>
-                      <Input type="number" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} className="mt-1 h-9" />
+                      <Label className="text-xs font-medium text-[var(--ink-2)]">Amount ({currency})</Label>
+                      <Input type="number" min="0" value={amount} onChange={(e) => setAmount(e.target.value)} className="mt-1.5 h-10 rounded-[6px] border-[var(--line)] bg-[var(--surface)]" />
                     </div>
-                    <div className="flex items-center gap-2 pt-6">
-                      <input id="ed-tax" type="checkbox" checked={taxIncluded} onChange={(e) => setTaxIncluded(e.target.checked)} />
-                      <Label htmlFor="ed-tax">Tax included</Label>
+                    <div className="flex items-center gap-2.5 pt-7">
+                      <input id="ed-tax" type="checkbox" checked={taxIncluded} onChange={(e) => setTaxIncluded(e.target.checked)} className="h-4 w-4 accent-[var(--cypress)]" />
+                      <Label htmlFor="ed-tax" className="text-xs font-medium text-[var(--ink)]">Tax included</Label>
                     </div>
                   </div>
-                  <p className="text-[11px] text-muted-foreground">Cycle or amount changes apply from the next renewal only.</p>
+                  <p className="text-[11px] text-[var(--ink-3)]">Cycle or amount changes apply from the next renewal only.</p>
                 </fieldset>
 
                 {/* B. Dates */}
-                <fieldset disabled={suspended} className="space-y-3 rounded-md border border-border p-3.5 disabled:opacity-60">
-                  <legend className="px-1 font-semibold text-foreground">B. Dates</legend>
-                  <div className="grid gap-3 sm:grid-cols-2">
+                <fieldset disabled={suspended} className="space-y-4 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5 disabled:opacity-60">
+                  <legend className="px-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-2)]">B. Dates</legend>
+                  <div className="grid gap-4 sm:grid-cols-2">
                     <div>
-                      <Label>Next Due Date</Label>
-                      <Input type="date" value={nextDueDate} onChange={(e) => setNextDueDate(e.target.value)} className="mt-1 h-9" />
+                      <Label className="text-xs font-medium text-[var(--ink-2)]">Next Due Date</Label>
+                      <Input type="date" value={nextDueDate} onChange={(e) => setNextDueDate(e.target.value)} className="mt-1.5 h-10 rounded-[6px] border-[var(--line)] bg-[var(--surface)]" />
                     </div>
                     <div>
-                      <Label>Last Payment Date</Label>
-                      <p className="mt-2 text-xs font-medium">
+                      <Label className="text-xs font-medium text-[var(--ink-2)]">Last Payment Date</Label>
+                      <p className="mt-2.5 font-mono text-xs font-medium text-[var(--ink)]">
                         {editingItem.lastPayment ? formatDate(editingItem.lastPayment.payment_date) : '—'}
                       </p>
                     </div>
                   </div>
                   {nextDueDate !== editingItem.state.next_due_date && (
                     <div>
-                      <Label>Reason for manual date change (required)</Label>
-                      <Input value={dateReason} onChange={(e) => setDateReason(e.target.value)} className="mt-1 h-9" />
+                      <Label className="text-xs font-medium text-[var(--ink-2)]">Reason for manual date change (required)</Label>
+                      <Input value={dateReason} onChange={(e) => setDateReason(e.target.value)} className="mt-1.5 h-10 rounded-[6px] border-[var(--line)] bg-[var(--surface)]" />
                     </div>
                   )}
                   <div>
                     {trialEnabled ? (
-                      <Button type="button" size="sm" onClick={() => setConvertOpen(true)}>
+                      <Button type="button" size="sm" onClick={() => setConvertOpen(true)} className="rounded-[6px] bg-[var(--cypress)] hover:bg-[var(--cypress-hover)] text-[var(--paper)]">
                         Convert to paid (record payment today)
                       </Button>
                     ) : (
-                      <Button type="button" size="sm" variant="secondary" onClick={() => setRenewOpen(true)}>
+                      <Button type="button" size="sm" variant="outline" onClick={() => setRenewOpen(true)} className="rounded-[6px] border-[var(--line)] text-[var(--ink)] hover:bg-[var(--paper-2)]">
                         Renew
                       </Button>
                     )}
@@ -636,38 +650,39 @@ export function SubscriptionSettingsPanel() {
                 </fieldset>
 
                 {/* C. Access Restriction */}
-                <fieldset disabled={suspended} className="space-y-3 rounded-md border border-border p-3.5 disabled:opacity-60">
-                  <legend className="px-1 font-semibold text-foreground">C. Access Restriction</legend>
-                  <div className="grid gap-3 sm:grid-cols-2">
+                <fieldset disabled={suspended} className="space-y-4 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5 disabled:opacity-60">
+                  <legend className="px-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-2)]">C. Access Restriction</legend>
+                  <div className="grid gap-4 sm:grid-cols-2">
                     <div>
-                      <Label>Restriction Mode</Label>
+                      <Label className="text-xs font-medium text-[var(--ink-2)]">Restriction Mode</Label>
                       <select
                         value={restrictionMode}
                         onChange={(e) => setRestrictionMode(e.target.value as RestrictionMode)}
-                        className="mt-1 h-9 w-full rounded-md border border-border bg-background px-2.5 text-xs"
+                        className="mt-1.5 h-10 w-full rounded-[6px] border border-[var(--line)] bg-[var(--surface)] px-3 text-sm text-[var(--ink)]"
                       >
                         <option value="read_only">Read only</option>
                         <option value="full_block">Full block</option>
                       </select>
                     </div>
                     <div>
-                      <Label>Grace Days</Label>
-                      <Input type="number" min="0" value={graceDays} onChange={(e) => setGraceDays(e.target.value)} className="mt-1 h-9" />
+                      <Label className="text-xs font-medium text-[var(--ink-2)]">Grace Days</Label>
+                      <Input type="number" min="0" value={graceDays} onChange={(e) => setGraceDays(e.target.value)} className="mt-1.5 h-10 rounded-[6px] border-[var(--line)] bg-[var(--surface)]" />
                     </div>
                   </div>
                 </fieldset>
 
                 {/* D. Billing Warning */}
-                <fieldset disabled={suspended} className="space-y-2 rounded-md border border-border p-3.5 disabled:opacity-60">
-                  <legend className="px-1 font-semibold text-foreground">D. Billing Warning</legend>
-                  <div className="flex items-center gap-2">
+                <fieldset disabled={suspended} className="space-y-3 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5 disabled:opacity-60">
+                  <legend className="px-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-2)]">D. Billing Warning</legend>
+                  <div className="flex items-center gap-2.5">
                     <input
                       id="ed-warn"
                       type="checkbox"
                       checked={manualWarningEnabled}
                       onChange={(e) => setManualWarningEnabled(e.target.checked)}
+                      className="h-4 w-4 accent-[var(--cypress)]"
                     />
-                    <Label htmlFor="ed-warn">Show manual warning to Admin</Label>
+                    <Label htmlFor="ed-warn" className="text-xs font-medium text-[var(--ink)]">Show manual warning to Admin</Label>
                   </div>
                   {manualWarningEnabled && (
                     <div>
@@ -676,69 +691,76 @@ export function SubscriptionSettingsPanel() {
                         value={manualWarningNote}
                         onChange={(e) => setManualWarningNote(e.target.value)}
                         placeholder="Warning note (max 500 chars)"
+                        className="h-10 rounded-[6px] border-[var(--line)] bg-[var(--surface)]"
                       />
-                      <p className="mt-1 text-[11px] text-muted-foreground">{manualWarningNote.length}/500</p>
+                      <p className="mt-1 font-mono text-[11px] text-[var(--ink-3)]">{manualWarningNote.length}/500</p>
                     </div>
                   )}
                 </fieldset>
 
                 {/* E. Trial */}
-                <fieldset disabled={suspended || editingItem.state.trial_used} className="space-y-2 rounded-md border border-border p-3.5 disabled:opacity-60">
-                  <legend className="px-1 font-semibold text-foreground">E. Trial Account</legend>
-                  <div className="flex items-center gap-2">
+                <fieldset disabled={suspended || editingItem.state.trial_used} className="space-y-3 rounded-[12px] border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5 disabled:opacity-60">
+                  <legend className="px-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-2)]">E. Trial Account</legend>
+                  <div className="flex items-center gap-2.5">
                     <input
                       id="ed-trial"
                       type="checkbox"
                       checked={trialEnabled}
                       disabled={suspended || editingItem.state.trial_used}
                       onChange={(e) => setTrialEnabled(e.target.checked)}
+                      className="h-4 w-4 accent-[var(--cypress)]"
                     />
-                    <Label htmlFor="ed-trial">Enable trial</Label>
+                    <Label htmlFor="ed-trial" className="text-xs font-medium text-[var(--ink)]">Enable trial</Label>
                   </div>
                   {editingItem.state.trial_used && (
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-[11px] text-[var(--ink-3)]">
                       Trial already used{editingItem.state.trial_converted_at ? ` on ${formatDate(editingItem.state.trial_converted_at)}` : ''}.
                     </p>
                   )}
                   {trialEnabled && (
                     <div>
-                      <Label>Trial End Date</Label>
-                      <Input type="date" value={trialEndDate} onChange={(e) => setTrialEndDate(e.target.value)} className="mt-1 h-9" />
+                      <Label className="text-xs font-medium text-[var(--ink-2)]">Trial End Date</Label>
+                      <Input type="date" value={trialEndDate} onChange={(e) => setTrialEndDate(e.target.value)} className="mt-1.5 h-10 rounded-[6px] border-[var(--line)] bg-[var(--surface)]" />
                     </div>
                   )}
                 </fieldset>
 
                 {/* F. Danger Zone: Suspend */}
-                <div className="space-y-2 rounded-md border border-destructive/40 bg-destructive/5 p-3.5">
-                  <p className="font-semibold text-destructive">F. Danger Zone — Suspend Account</p>
-                  <div className="flex items-center gap-2">
+                <div className="space-y-3 rounded-[12px] border border-destructive/40 bg-destructive/5 p-4 sm:p-5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-destructive">F. Danger Zone — Suspend Account</p>
+                  <div className="flex items-center gap-2.5">
                     <input
                       id="ed-suspend"
                       type="checkbox"
                       checked={suspended}
                       onChange={(e) => setSuspended(e.target.checked)}
+                      className="h-4 w-4 accent-destructive"
                     />
-                    <Label htmlFor="ed-suspend">Suspend this hospital (locks out all users immediately)</Label>
+                    <Label htmlFor="ed-suspend" className="text-xs font-medium text-[var(--ink)]">Suspend this hospital (locks out all users immediately)</Label>
                   </div>
                   {suspended && (
                     <div>
-                      <Label>Suspension Reason (required)</Label>
+                      <Label className="text-xs font-medium text-[var(--ink-2)]">Suspension Reason (required)</Label>
                       <Input
                         value={suspendedReason}
                         onChange={(e) => setSuspendedReason(e.target.value)}
                         placeholder="Reason for suspension"
-                        className="mt-1 h-9"
+                        className="mt-1.5 h-10 rounded-[6px] border-[var(--line)] bg-[var(--surface)]"
                       />
                     </div>
                   )}
                 </div>
               </div>
 
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setEditingItem(null)}>
+              <DialogFooter className="border-t border-[var(--line)] pt-4 gap-2">
+                <Button variant="outline" onClick={() => setEditingItem(null)} className="rounded-[6px] border-[var(--line)] text-[var(--ink)] hover:bg-[var(--paper-2)]">
                   Cancel
                 </Button>
-                <Button onClick={handleSave} disabled={saving || (suspended && !suspendedReason.trim())}>
+                <Button
+                  onClick={handleSave}
+                  disabled={saving || (suspended && !suspendedReason.trim())}
+                  className="rounded-[6px] bg-[var(--cypress)] hover:bg-[var(--cypress-hover)] text-[var(--paper)]"
+                >
                   Save changes
                 </Button>
               </DialogFooter>
